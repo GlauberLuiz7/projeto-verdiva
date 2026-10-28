@@ -1,0 +1,401 @@
+import { useEffect, useState } from 'react';
+import {
+  listarNutricionistas,
+  pedirCodigoRecuperacao,
+  redefinirSenha,
+  registerUser,
+  signIn,
+  verificarCodigoRecuperacao,
+} from '../api.js';
+import { Brand, BuscaCrn } from '../components.jsx';
+import { Link, useAuth, useNavigation } from '../context.jsx';
+
+export function Login() {
+  const [role, setRole] = useState('profissional');
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { onAuthenticated } = useAuth();
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      const user = await signIn({
+        email,
+        senha,
+        tipoUsuario: role === 'profissional' ? 'nutricionista' : 'cliente',
+        rememberMe,
+      });
+      onAuthenticated(user);
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="screen screen-login active">
+      <section className="login-hero">
+        <svg className="leaf-bg" fill="none" viewBox="0 0 200 200" aria-hidden="true">
+          <path d="M100 10C60 10 20 50 20 100c0 55 45 90 80 90s80-35 80-90C180 50 140 10 100 10Z" fill="#EEDDB2" />
+          <path d="M100 30v140M60 70c20 10 30 30 40 60M140 70c-20 10-30 30-40 60" fill="none" stroke="#16382A" strokeWidth="3" />
+        </svg>
+        <Brand />
+        <div>
+          <h1 className="login-hero-title">O acompanhamento nutricional, organizado do jeito que ele acontece na prática.</h1>
+          <p className="login-hero-sub">Anamnese, avaliação corporal, planos alimentares e registro de refeições em um só lugar.</p>
+        </div>
+        <p className="login-hero-foot">Base de alimentos TACO em implantação.</p>
+      </section>
+      <section className="login-form-wrap">
+        <form className="login-form" onSubmit={handleSubmit}>
+          <div className="role-toggle" aria-label="Tipo de acesso">
+            <button type="button" className={role === 'profissional' ? 'active' : ''} onClick={() => setRole('profissional')}>Sou profissional</button>
+            <button type="button" className={role === 'cliente' ? 'active' : ''} onClick={() => setRole('cliente')}>Sou cliente</button>
+          </div>
+          <h2>Acessar a plataforma</h2>
+          <p className="login-sub">Entre com suas credenciais {role === 'profissional' ? 'profissionais' : 'de cliente'}.</p>
+          <div className="field">
+            <label htmlFor="email">E-mail</label>
+            <input id="email" autoComplete="username" placeholder="voce@exemplo.com" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          </div>
+          <div className="field">
+            <label htmlFor="password">Senha</label>
+            <input id="password" autoComplete="current-password" type="password" value={senha} onChange={(event) => setSenha(event.target.value)} required />
+          </div>
+          <div className="field-row">
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 400, color: 'var(--text-muted)' }}>
+              <input style={{ width: 'auto' }} type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /> Lembrar de mim
+            </label>
+            <Link to={`/recuperar-senha?tipo=${role}`}>Esqueci minha senha</Link>
+          </div>
+          {error && <p className="form-message error" role="alert">{error}</p>}
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
+          <p className="login-alt">Ainda não tem conta? <Link to="/cadastro">Cadastre-se</Link></p>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+export function Registration() {
+  const navigate = useNavigation();
+  const { onAuthenticated } = useAuth();
+  const [role, setRole] = useState('cliente');
+  const [perfil, setPerfil] = useState(''); // '', 'estudante' ou 'nutricionista' (só no cadastro de profissional)
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [nutricionistas, setNutricionistas] = useState([]);
+  const [nutriId, setNutriId] = useState(''); // escolhido na lista ou encontrado pelo CRN
+
+  useEffect(() => {
+    let ativo = true;
+    listarNutricionistas()
+      .then((lista) => { if (ativo) setNutricionistas(lista); })
+      .catch(() => {}); // a escolha é opcional; o cadastro funciona sem a lista
+    return () => { ativo = false; };
+  }, []);
+
+  function trocarPapel(novoPapel) {
+    setRole(novoPapel);
+    setPerfil('');
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    setError('');
+    setSuccess(false);
+
+    if (role === 'nutricionista' && !perfil) {
+      setError('Informe se você é estudante ou nutricionista.');
+      return;
+    }
+
+    const form = new FormData(formElement);
+    if (form.get('senha') !== form.get('confirmar_senha')) {
+      setError('As senhas não conferem.');
+      return;
+    }
+
+    const payload = {
+      tipo_usuario: role,
+      nome: form.get('nome'),
+      cpf: form.get('cpf'),
+      data_nascimento: form.get('data_nascimento'),
+      telefone: form.get('telefone'),
+      email: form.get('email'),
+      senha: form.get('senha'),
+      aceite_termos: form.get('aceite_termos') === 'on',
+    };
+    if (role === 'cliente') {
+      payload.sexo = form.get('sexo');
+      payload.atividade = form.get('atividade');
+      payload.id_nutricionista = nutriId ? Number(nutriId) : null;
+    } else {
+      payload.tipo_profissional = perfil;
+      if (perfil === 'nutricionista') payload.crn = form.get('crn');
+    }
+
+    setBusy(true);
+    try {
+      await registerUser(payload);
+      formElement.reset();
+      setPerfil('');
+      setNutriId('');
+      try {
+        // Cadastro concluído: já entra na área da pessoa, sem pedir login de novo.
+        const user = await signIn({ email: payload.email, senha: payload.senha, tipoUsuario: role, rememberMe: false });
+        onAuthenticated(user);
+        return;
+      } catch {
+        setSuccess(true); // cadastro salvo, mas o login automático falhou: ela entra manualmente
+      }
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="screen screen-login active">
+      <section className="login-hero">
+        <Brand />
+        <div>
+          <h1 className="login-hero-title">Comece seu acompanhamento com a Verdiva.</h1>
+          <p className="login-hero-sub">Crie sua conta para acessar a plataforma de nutrição.</p>
+        </div>
+        <p className="login-hero-foot">Seus dados serão enviados à API para cadastro.</p>
+      </section>
+      <section className="login-form-wrap registration-wrap">
+        <form className="login-form registration-form" onSubmit={handleSubmit}>
+          <div className="role-toggle" aria-label="Tipo de cadastro">
+            <button type="button" className={role === 'cliente' ? 'active' : ''} onClick={() => trocarPapel('cliente')}>Sou cliente</button>
+            <button type="button" className={role === 'nutricionista' ? 'active' : ''} onClick={() => trocarPapel('nutricionista')}>Sou profissional</button>
+          </div>
+          <h2>Criar conta</h2>
+          <p className="login-sub">Preencha seus dados para se cadastrar como {role === 'cliente' ? 'cliente' : 'profissional de nutrição'}.</p>
+          {role === 'nutricionista' && (
+            <fieldset className="choice-group">
+              <legend>Você é:</legend>
+              <label><input type="radio" name="perfil" value="estudante" checked={perfil === 'estudante'} onChange={() => setPerfil('estudante')} required /> Estudante de nutrição</label>
+              <label><input type="radio" name="perfil" value="nutricionista" checked={perfil === 'nutricionista'} onChange={() => setPerfil('nutricionista')} required /> Nutricionista</label>
+            </fieldset>
+          )}
+          <div className="field"><label htmlFor="register-name">Nome completo</label><input id="register-name" name="nome" autoComplete="name" maxLength="100" required /></div>
+          <div className="field"><label htmlFor="register-cpf">CPF (11 dígitos, só números)</label><input id="register-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{11}" maxLength="11" required /></div>
+          {role === 'nutricionista' && perfil === 'nutricionista' && <div className="field"><label htmlFor="register-crn">CRN</label><input id="register-crn" name="crn" maxLength="20" placeholder="CRN-3/12345" required /></div>}
+          <div className="field"><label htmlFor="register-birth">Data de nascimento</label><input id="register-birth" name="data_nascimento" type="date" lang="pt-BR" required /></div>
+          <div className="field"><label htmlFor="register-phone">Telefone</label><input id="register-phone" name="telefone" type="tel" maxLength="14" autoComplete="tel" required /></div>
+          <div className="field"><label htmlFor="register-email">E-mail</label><input id="register-email" name="email" type="email" maxLength="255" autoComplete="email" required /></div>
+          {role === 'cliente' && (
+            <>
+              <div className="field">
+                <label htmlFor="register-sex">Sexo</label>
+                <select id="register-sex" name="sexo" defaultValue="" required>
+                  <option value="" disabled>Selecione</option>
+                  <option value="Feminino">Feminino</option>
+                  <option value="Masculino">Masculino</option>
+                  <option value="Outro">Outro</option>
+                </select>
+              </div>
+              <div className="field"><label htmlFor="register-activity">Pratica atividade física?</label><select id="register-activity" name="atividade" defaultValue="Sim" required><option value="Sim">Sim</option><option value="Não">Não</option></select></div>
+              <div className="field">
+                <label htmlFor="register-nutri">Nutricionista (opcional)</label>
+                <select id="register-nutri" name="id_nutricionista" value={nutriId} onChange={(event) => setNutriId(event.target.value)}>
+                  <option value="">Escolher depois</option>
+                  {nutricionistas.map((n) => <option key={n.id} value={n.id}>{n.nome} · {n.crn}</option>)}
+                </select>
+              </div>
+              <BuscaCrn id="register-crn-nutri" onEncontrar={(n) => setNutriId(String(n.id))} />
+            </>
+          )}
+          <div className="field"><label htmlFor="register-password">Senha (mínimo 8 caracteres)</label><input id="register-password" name="senha" type="password" minLength="8" autoComplete="new-password" required /></div>
+          <div className="field"><label htmlFor="register-password2">Confirmar senha</label><input id="register-password2" name="confirmar_senha" type="password" minLength="8" autoComplete="new-password" required /></div>
+          <div className="checkbox-field">
+            <input id="register-consent" name="aceite_termos" type="checkbox" required />
+            <label htmlFor="register-consent">Autorizo o tratamento dos meus dados pessoais e de saúde pela Verdiva para fins de acompanhamento nutricional.</label>
+          </div>
+          {error && <p className="form-message error" role="alert">{error}</p>}
+          {success && (
+            <p className="form-message success" role="status">
+              Cadastro realizado. <button className="text-button" type="button" onClick={() => navigate('/')}>Entrar agora</button>
+            </p>
+          )}
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Cadastrando…' : 'Criar conta'}</button>
+          <p className="login-alt"><button className="text-button" type="button" onClick={() => navigate('/')}>Voltar para o login</button></p>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+const ESPERA_REENVIO_SEGUNDOS = 60;
+
+/** Recuperação de senha em 3 passos: e-mail -> código recebido -> nova senha. */
+export function PasswordRecovery() {
+  const navigate = useNavigation();
+  const { onAuthenticated } = useAuth();
+  // A tela só pede o e-mail. O tipo vem do link do login (?tipo=); sem ele, a API descobre pelo e-mail.
+  const [tipoUsuario] = useState(() => {
+    const tipo = new URLSearchParams(window.location.search).get('tipo');
+    if (tipo === 'cliente') return 'cliente';
+    return tipo === 'profissional' ? 'nutricionista' : undefined;
+  });
+  const [etapa, setEtapa] = useState('email'); // 'email' | 'codigo' | 'senha'
+  const [email, setEmail] = useState('');
+  const [codigo, setCodigo] = useState('');
+  const [tokenRedefinicao, setTokenRedefinicao] = useState('');
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [espera, setEspera] = useState(0);
+
+  useEffect(() => {
+    if (espera <= 0) return undefined;
+    const id = setTimeout(() => setEspera((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [espera]);
+
+  async function executar(acao) {
+    setError('');
+    setBusy(true);
+    try {
+      await acao();
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function enviarCodigo(event) {
+    event?.preventDefault();
+    executar(async () => {
+      const resposta = await pedirCodigoRecuperacao({ email, tipoUsuario });
+      setInfo(resposta.mensagem);
+      setCodigo('');
+      setEspera(ESPERA_REENVIO_SEGUNDOS);
+      setEtapa('codigo');
+    });
+  }
+
+  function confirmarCodigo(event) {
+    event.preventDefault();
+    executar(async () => {
+      setTokenRedefinicao(await verificarCodigoRecuperacao({ email, tipoUsuario, codigo }));
+      setInfo('');
+      setEtapa('senha');
+    });
+  }
+
+  function salvarSenha(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const novaSenha = form.get('nova_senha');
+    if (novaSenha !== form.get('confirmar_senha')) {
+      setError('As senhas não conferem.');
+      return;
+    }
+    executar(async () => {
+      try {
+        await redefinirSenha(tokenRedefinicao, novaSenha);
+      } catch (requestError) {
+        if (requestError.status === 401) {
+          // Token de redefinição expirou (10 min) ou já foi usado: recomeça pelo e-mail.
+          setTokenRedefinicao('');
+          setEtapa('email');
+          throw new Error('O tempo para redefinir a senha acabou. Peça um novo código.');
+        }
+        throw requestError;
+      }
+      try {
+        onAuthenticated(await signIn({ email, senha: novaSenha, tipoUsuario, rememberMe: false }));
+      } catch {
+        navigate('/'); // senha trocada; se o login automático falhar, a pessoa entra manualmente
+      }
+    });
+  }
+
+  function trocarEmail() {
+    setEtapa('email');
+    setInfo('');
+    setError('');
+  }
+
+  return (
+    <div className="screen screen-login active">
+      <section className="login-hero">
+        <Brand />
+        <div>
+          <h1 className="login-hero-title">Recupere o acesso à sua conta.</h1>
+          <p className="login-hero-sub">Enviaremos um código de 6 dígitos para o e-mail cadastrado. Com ele, você cria uma senha nova.</p>
+        </div>
+        <p className="login-hero-foot">O código vale por 15 minutos e só pode ser usado uma vez.</p>
+      </section>
+      <section className="login-form-wrap">
+        {etapa === 'email' && (
+          <form className="login-form" onSubmit={enviarCodigo}>
+            <h2>Esqueci minha senha</h2>
+            <p className="login-sub">Informe o e-mail da sua conta. Enviaremos um código para ele.</p>
+            <div className="field">
+              <label htmlFor="recovery-email">E-mail</label>
+              <input id="recovery-email" type="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={(event) => setEmail(event.target.value)} required />
+            </div>
+            {error && <p className="form-message error" role="alert">{error}</p>}
+            <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Enviar código'}</button>
+            <p className="login-alt"><Link to="/">Voltar para o login</Link></p>
+          </form>
+        )}
+
+        {etapa === 'codigo' && (
+          <form className="login-form" onSubmit={confirmarCodigo}>
+            <h2>Digite o código</h2>
+            <p className="login-sub">Procure o e-mail da Verdiva enviado para <strong>{email}</strong> (confira também o spam).</p>
+            {info && <p className="form-message success" role="status">{info}</p>}
+            <div className="field">
+              <label htmlFor="recovery-code">Código de 6 dígitos</label>
+              <input
+                id="recovery-code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength="6"
+                value={codigo}
+                onChange={(event) => setCodigo(event.target.value.replace(/\D/g, ''))}
+                required
+              />
+            </div>
+            {error && <p className="form-message error" role="alert">{error}</p>}
+            <button className="btn btn-primary" type="submit" disabled={busy || codigo.length !== 6}>{busy ? 'Conferindo…' : 'Confirmar código'}</button>
+            <p className="login-alt">
+              {espera > 0
+                ? `Reenviar código em ${espera}s`
+                : <button className="text-button" type="button" onClick={() => enviarCodigo()} disabled={busy}>Reenviar código</button>}
+              {' · '}
+              <button className="text-button" type="button" onClick={trocarEmail}>Trocar e-mail</button>
+            </p>
+          </form>
+        )}
+
+        {etapa === 'senha' && (
+          <form className="login-form" onSubmit={salvarSenha}>
+            <h2>Crie uma senha nova</h2>
+            <p className="login-sub">Código confirmado. Escolha a nova senha da sua conta.</p>
+            <div className="field"><label htmlFor="recovery-password">Nova senha (mínimo 8 caracteres)</label><input id="recovery-password" name="nova_senha" type="password" minLength="8" autoComplete="new-password" required /></div>
+            <div className="field"><label htmlFor="recovery-password2">Confirmar nova senha</label><input id="recovery-password2" name="confirmar_senha" type="password" minLength="8" autoComplete="new-password" required /></div>
+            {error && <p className="form-message error" role="alert">{error}</p>}
+            <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar e entrar'}</button>
+          </form>
+        )}
+      </section>
+    </div>
+  );
+}

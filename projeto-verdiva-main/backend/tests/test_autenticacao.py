@@ -1,0 +1,826 @@
+"""Testes isolados; o banco MySQL real nunca é usado por esta suíte (SQLite em memória)."""
+
+import re
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from werkzeug.security import check_password_hash
+
+from app import create_app
+from extensions import db, mail
+from models import Cliente, CodigoRecuperacaoSenha, Consentimento, Nutricionista
+
+# CPFs com dígitos verificadores válidos (gerados para teste).
+CPF_ANA = "12345678909"
+CPF_BRUNO = "98765432100"
+CPF_CARLA = "11144477735"
+CPF_DAVI = "24681357928"
+
+
+class ConfigTeste:
+    TESTING = True
+    SECRET_KEY = "chave-de-teste-com-mais-de-trinta-e-dois-bytes"
+    JWT_SECRET_KEY = "outra-chave-de-teste-com-mais-de-trinta-e-dois-bytes"
+    JWT_ACCESS_TOKEN_EXPIRES = 1800
+    SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    # Com TESTING, o Flask-Mail não envia nada: só registra as mensagens.
+    MAIL_SERVER = "localhost"
+    MAIL_DEFAULT_SENDER = "nao-responda@verdiva.test"
+
+
+@pytest.fixture
+def client():
+    app = create_app(ConfigTeste)
+    with app.app_context():
+        db.create_all()
+        with app.test_client() as test_client:
+            yield test_client
+        db.session.remove()
+        db.drop_all()
+
+
+def cliente_json(**alteracoes):
+    dados = {
+        "nome": "Ana Silva",
+        "cpf": CPF_ANA,
+        "data_nascimento": "2000-01-31",
+        "telefone": "11999999999",
+        "email": "ana@example.com",
+        "id_nutricionista": None,
+        "sexo": "Feminino",
+        "atividade": "Sim",
+        "senha": "uma-senha-segura",
+        "aceite_termos": True,
+    }
+    dados.update(alteracoes)
+    return dados
+
+
+def nutricionista_json(**alteracoes):
+    dados = {
+        "nome": "Bruno Lima",
+        "cpf": CPF_BRUNO,
+        "tipo_profissional": "nutricionista",
+        "crn": "CRN-3 12345",
+        "data_nascimento": "1990-06-15",
+        "telefone": "11988887777",
+        "email": "bruno@example.com",
+        "senha": "outra-senha-segura",
+        "aceite_termos": True,
+    }
+    dados.update(alteracoes)
+    return dados
+
+
+def cadastrar(client, tipo, dados):
+    resposta = client.post(f"/auth/cadastro/{tipo}", json=dados)
+    assert resposta.status_code == 201, resposta.json
+    return resposta.json["id"]
+
+
+def entrar(client, email, senha, tipo):
+    login = client.post("/auth/login", json={"email": email, "senha": senha, "tipo_usuario": tipo})
+    assert login.status_code == 200, login.json
+    return {"Authorization": f"Bearer {login.json['access_token']}"}
+
+
+def criar_nutricionista_logado(client, **alteracoes):
+    dados = nutricionista_json(**alteracoes)
+    id_nutri = cadastrar(client, "nutricionista", dados)
+    return id_nutri, entrar(client, dados["email"], dados["senha"], "nutricionista")
+
+
+def criar_cliente_logado(client, **alteracoes):
+    dados = cliente_json(**alteracoes)
+    id_cliente = cadastrar(client, "cliente", dados)
+    return id_cliente, entrar(client, dados["email"], dados["senha"], "cliente")
+
+
+# ---------------------------------------------------------------- autenticação
+
+
+def test_cadastro_salva_hash_e_login_emite_jwt(client):
+    resposta = client.post("/auth/cadastro/cliente", json=cliente_json())
+    assert resposta.status_code == 201
+
+    usuario = db.session.get(Cliente, resposta.json["id"])
+    assert usuario.senha != "uma-senha-segura"
+    assert check_password_hash(usuario.senha, "uma-senha-segura")
+
+    login = client.post(
+        "/auth/login",
+        json={"email": "ana@example.com", "senha": "uma-senha-segura", "tipo_usuario": "cliente"},
+    )
+    assert login.status_code == 200
+    assert login.json["tipo_usuario"] == "cliente"
+
+    tipo_incorreto = client.post(
+        "/auth/login",
+        json={"email": "ana@example.com", "senha": "uma-senha-segura", "tipo_usuario": "nutricionista"},
+    )
+    assert tipo_incorreto.status_code == 401
+
+    perfil = client.get("/auth/me", headers={"Authorization": f"Bearer {login.json['access_token']}"})
+    assert perfil.status_code == 200
+    assert perfil.json["email"] == "ana@example.com"
+    assert perfil.json["nutricionista"] is None
+
+
+def test_email_duplicado_e_credenciais_invalidas(client):
+    assert client.post("/auth/cadastro/cliente", json=cliente_json()).status_code == 201
+    duplicado = client.post("/auth/cadastro/cliente", json=cliente_json(cpf=CPF_CARLA))
+    assert duplicado.status_code == 409
+
+    login = client.post("/auth/login", json={"email": "ana@example.com", "senha": "senha-errada"})
+    assert login.status_code == 401
+
+
+def test_rota_protegida_exige_token(client):
+    assert client.get("/auth/me").status_code == 401
+    assert client.get("/profissional/clientes").status_code == 401
+
+
+def test_cadastro_e_login_de_nutricionista(client):
+    resposta = client.post("/auth/cadastro/nutricionista", json=nutricionista_json())
+    assert resposta.status_code == 201
+    usuario = db.session.get(Nutricionista, resposta.json["id"])
+    assert check_password_hash(usuario.senha, "outra-senha-segura")
+
+    login = client.post(
+        "/auth/login",
+        json={"email": "bruno@example.com", "senha": "outra-senha-segura", "tipo_usuario": "nutricionista"},
+    )
+    assert login.status_code == 200
+    assert login.json["tipo_usuario"] == "nutricionista"
+
+
+def test_cpf_invalido_e_rejeitado(client):
+    for cpf in ("12345678901", "11111111111", "123"):
+        resposta = client.post("/auth/cadastro/cliente", json=cliente_json(cpf=cpf))
+        assert resposta.status_code == 400, cpf
+
+
+def test_cadastro_exige_aceite_e_registra_consentimento(client):
+    sem_aceite = client.post("/auth/cadastro/cliente", json=cliente_json(aceite_termos=False))
+    assert sem_aceite.status_code == 400
+    ausente = cliente_json()
+    del ausente["aceite_termos"]
+    assert client.post("/auth/cadastro/cliente", json=ausente).status_code == 400
+    assert Consentimento.query.count() == 0
+
+    id_cliente = cadastrar(client, "cliente", cliente_json())
+    registro = Consentimento.query.one()
+    assert (registro.tipo_usuario, registro.id_usuario) == ("cliente", id_cliente)
+    assert registro.versao_termos
+
+
+def test_data_de_nascimento_futura_e_rejeitada(client):
+    resposta = client.post("/auth/cadastro/cliente", json=cliente_json(data_nascimento="2999-01-01"))
+    assert resposta.status_code == 400
+
+
+# ------------------------------------------------ estudante x nutricionista (CRN)
+
+
+def test_estudante_cadastra_sem_crn_e_nutricionista_exige_crn(client):
+    estudante = nutricionista_json(tipo_profissional="estudante", email="est@example.com")
+    del estudante["crn"]
+    id_estudante = cadastrar(client, "nutricionista", estudante)
+    conta = db.session.get(Nutricionista, id_estudante)
+    assert conta.tipo_profissional == "estudante" and conta.crn is None
+
+    # CRN enviado por estudante é descartado.
+    com_crn = nutricionista_json(tipo_profissional="estudante", cpf=CPF_CARLA, email="est2@example.com")
+    assert db.session.get(Nutricionista, cadastrar(client, "nutricionista", com_crn)).crn is None
+
+    sem_crn = nutricionista_json(cpf=CPF_DAVI, email="sem-crn@example.com")
+    del sem_crn["crn"]
+    assert client.post("/auth/cadastro/nutricionista", json=sem_crn).status_code == 400
+    em_branco = nutricionista_json(cpf=CPF_DAVI, email="sem-crn@example.com", crn="   ")
+    assert client.post("/auth/cadastro/nutricionista", json=em_branco).status_code == 400
+    invalido = nutricionista_json(cpf=CPF_DAVI, email="sem-crn@example.com", tipo_profissional="medico")
+    assert client.post("/auth/cadastro/nutricionista", json=invalido).status_code == 400
+
+
+def test_crn_e_padronizado_e_nao_pode_repetir(client):
+    id_nutri = cadastrar(client, "nutricionista", nutricionista_json(crn="crn3 12345"))
+    assert db.session.get(Nutricionista, id_nutri).crn == "CRN-3/12345"
+
+    repetido = nutricionista_json(cpf=CPF_CARLA, email="carla@example.com", crn="CRN-3/12345")
+    resposta = client.post("/auth/cadastro/nutricionista", json=repetido)
+    assert resposta.status_code == 409 and "CRN" in resposta.json["erro"]
+
+    for crn in ("12345", "CRN-3", "CRM-3/12345"):
+        invalido = nutricionista_json(cpf=CPF_CARLA, email="carla@example.com", crn=crn)
+        assert client.post("/auth/cadastro/nutricionista", json=invalido).status_code == 400, crn
+
+
+def test_me_informa_tipo_profissional(client):
+    _, headers = criar_nutricionista_logado(client)
+    perfil = client.get("/auth/me", headers=headers).json
+    assert perfil["tipo_profissional"] == "nutricionista" and perfil["crn"] == "CRN-3/12345"
+
+    estudante = nutricionista_json(tipo_profissional="estudante", cpf=CPF_CARLA, email="est@example.com")
+    del estudante["crn"]
+    cadastrar(client, "nutricionista", estudante)
+    headers_est = entrar(client, "est@example.com", estudante["senha"], "nutricionista")
+    perfil_est = client.get("/auth/me", headers=headers_est).json
+    assert perfil_est["tipo_profissional"] == "estudante" and perfil_est["crn"] is None
+
+
+def test_estudante_nao_aparece_nem_recebe_cliente(client):
+    id_nutri = cadastrar(client, "nutricionista", nutricionista_json())
+    estudante = nutricionista_json(tipo_profissional="estudante", cpf=CPF_CARLA, email="est@example.com")
+    del estudante["crn"]
+    id_estudante = cadastrar(client, "nutricionista", estudante)
+
+    nomes = [n["id"] for n in client.get("/nutricionistas").json["nutricionistas"]]
+    assert nomes == [id_nutri]
+
+    # No cadastro do cliente e no vínculo posterior, estudante é tratado como inexistente.
+    recusado = client.post(
+        "/auth/cadastro/cliente", json=cliente_json(id_nutricionista=id_estudante)
+    )
+    assert recusado.status_code == 404
+    _, headers = criar_cliente_logado(client)
+    vinculo = client.patch("/cliente/nutricionista", json={"id_nutricionista": id_estudante}, headers=headers)
+    assert vinculo.status_code == 404
+
+
+# ---------------------------------------------------- vínculo cliente-nutricionista
+
+
+def test_lista_publica_de_nutricionistas_nao_vaza_dados_sensiveis(client):
+    cadastrar(client, "nutricionista", nutricionista_json())
+    resposta = client.get("/nutricionistas")
+    assert resposta.status_code == 200
+    item = resposta.json["nutricionistas"][0]
+    assert set(item) == {"id", "nome", "crn"}
+
+
+def test_cliente_vincula_e_desvincula_nutricionista(client):
+    id_nutri = cadastrar(client, "nutricionista", nutricionista_json())
+    _, headers = criar_cliente_logado(client)
+
+    vinculo = client.patch("/cliente/nutricionista", json={"id_nutricionista": id_nutri}, headers=headers)
+    assert vinculo.status_code == 200
+    assert vinculo.json["nutricionista"]["nome"] == "Bruno Lima"
+    assert client.get("/auth/me", headers=headers).json["id_nutricionista"] == id_nutri
+
+    inexistente = client.patch("/cliente/nutricionista", json={"id_nutricionista": 9999}, headers=headers)
+    assert inexistente.status_code == 404
+    invalido = client.patch("/cliente/nutricionista", json={"id_nutricionista": "1"}, headers=headers)
+    assert invalido.status_code == 400
+
+    remover = client.patch("/cliente/nutricionista", json={"id_nutricionista": None}, headers=headers)
+    assert remover.status_code == 200 and remover.json["nutricionista"] is None
+
+
+def test_nutricionista_nao_usa_rota_de_cliente_e_vice_versa(client):
+    _, headers_nutri = criar_nutricionista_logado(client)
+    _, headers_cliente = criar_cliente_logado(client)
+    patch = client.patch("/cliente/nutricionista", json={"id_nutricionista": None}, headers=headers_nutri)
+    assert patch.status_code == 403
+    assert client.get("/profissional/clientes", headers=headers_cliente).status_code == 403
+
+
+# --------------------------------------------------- área do profissional + anamnese
+
+
+def test_profissional_so_ve_os_proprios_clientes(client):
+    id_bruno, headers_bruno = criar_nutricionista_logado(client)
+    id_carla, headers_carla = criar_nutricionista_logado(
+        client, nome="Carla Souza", cpf=CPF_CARLA, email="carla@example.com", crn="CRN-4/54321"
+    )
+    id_ana = cadastrar(client, "cliente", cliente_json(id_nutricionista=id_bruno))
+    cadastrar(
+        client,
+        "cliente",
+        cliente_json(nome="Davi", cpf=CPF_DAVI, email="davi@example.com", id_nutricionista=id_carla),
+    )
+
+    lista = client.get("/profissional/clientes", headers=headers_bruno).json["clientes"]
+    assert [c["nome"] for c in lista] == ["Ana Silva"]
+    assert "cpf" not in lista[0] and "senha" not in lista[0]
+
+    assert client.get(f"/profissional/clientes/{id_ana}", headers=headers_bruno).status_code == 200
+    # Cliente de outro profissional responde igual a "não existe".
+    assert client.get(f"/profissional/clientes/{id_ana}", headers=headers_carla).status_code == 404
+    assert client.get("/profissional/clientes/9999", headers=headers_bruno).status_code == 404
+
+    busca = client.get("/profissional/clientes?q=ana", headers=headers_bruno).json["clientes"]
+    assert len(busca) == 1
+    assert client.get("/profissional/clientes?q=zzz", headers=headers_bruno).json["clientes"] == []
+
+    resumo = client.get("/profissional/resumo", headers=headers_bruno).json
+    assert resumo["total_clientes"] == 1 and resumo["total_anamneses"] == 0
+
+
+def test_anamnese_cria_historico_e_respeita_vinculo(client):
+    id_bruno, headers_bruno = criar_nutricionista_logado(client)
+    _, headers_carla = criar_nutricionista_logado(
+        client, nome="Carla Souza", cpf=CPF_CARLA, email="carla@example.com", crn="CRN-4/54321"
+    )
+    id_ana = cadastrar(client, "cliente", cliente_json(id_nutricionista=id_bruno))
+    url = f"/profissional/clientes/{id_ana}/anamnese"
+
+    assert client.get(url, headers=headers_bruno).json["anamneses"] == []
+
+    assert client.post(url, json={"historico_saude": "   "}, headers=headers_bruno).status_code == 400
+    assert client.post(url, json={"medicamentos": 123}, headers=headers_bruno).status_code == 400
+    assert client.post(url, json={"observacoes": "x" * 5001}, headers=headers_bruno).status_code == 400
+
+    primeira = client.post(
+        url, json={"historico_saude": "Hipertensão", "consumo_agua": "1 L/dia"}, headers=headers_bruno
+    )
+    assert primeira.status_code == 201
+    assert primeira.json["historico_saude"] == "Hipertensão"
+    segunda = client.post(
+        url, json={"historico_saude": "Hipertensão controlada", "qualidade_sono": "Boa"}, headers=headers_bruno
+    )
+    assert segunda.status_code == 201
+
+    historico = client.get(url, headers=headers_bruno).json["anamneses"]
+    assert len(historico) == 2
+    assert historico[0]["id"] == segunda.json["id"]  # mais recente primeiro
+
+    # Outro profissional não lê nem grava anamnese de cliente que não é dele.
+    assert client.get(url, headers=headers_carla).status_code == 404
+    assert client.post(url, json={"observacoes": "x"}, headers=headers_carla).status_code == 404
+
+    assert client.get("/profissional/resumo", headers=headers_bruno).json["total_anamneses"] == 2
+
+
+def test_rota_inexistente_responde_json(client):
+    resposta = client.get("/nao-existe")
+    assert resposta.status_code == 404
+    assert resposta.json["erro"]
+
+
+# ---------------------------------------------------------------- recuperação de senha
+
+
+def pedir_codigo(client, email="ana@example.com", tipo="cliente"):
+    """Pede o código e devolve (resposta, código lido do e-mail ou None se nada foi enviado)."""
+    with mail.record_messages() as enviados:
+        resposta = client.post("/auth/senha/esqueci", json={"email": email, "tipo_usuario": tipo})
+    codigo = re.search(r"\b(\d{6})\b", enviados[0].body).group(1) if enviados else None
+    return resposta, codigo
+
+
+def verificar(client, codigo, email="ana@example.com", tipo="cliente"):
+    return client.post("/auth/senha/verificar", json={"email": email, "tipo_usuario": tipo, "codigo": codigo})
+
+
+def test_recuperacao_de_senha_fluxo_completo(client):
+    cadastrar(client, "cliente", cliente_json())
+    resposta, codigo = pedir_codigo(client)
+    assert resposta.status_code == 200
+    assert codigo is not None
+
+    registro = CodigoRecuperacaoSenha.query.one()
+    assert registro.codigo_hash != codigo  # só o hash fica no banco
+
+    verificado = verificar(client, codigo)
+    assert verificado.status_code == 200
+    token = verificado.json["token_redefinicao"]
+    cabecalho = {"Authorization": f"Bearer {token}"}
+
+    # O token de redefinição não abre áreas logadas.
+    assert client.get("/auth/me", headers=cabecalho).status_code == 401
+    assert client.patch("/cliente/nutricionista", json={"id_nutricionista": None}, headers=cabecalho).status_code == 401
+
+    curta = client.post("/auth/senha/redefinir", json={"nova_senha": "curta"}, headers=cabecalho)
+    assert curta.status_code == 400
+    alterada = client.post("/auth/senha/redefinir", json={"nova_senha": "minha-senha-nova"}, headers=cabecalho)
+    assert alterada.status_code == 200
+
+    # Uso único: o mesmo token e o mesmo código não servem de novo.
+    assert client.post("/auth/senha/redefinir", json={"nova_senha": "outra-senha-nova"}, headers=cabecalho).status_code == 401
+    assert verificar(client, codigo).status_code == 400
+
+    entrar(client, "ana@example.com", "minha-senha-nova", "cliente")
+    antiga = client.post("/auth/login", json={"email": "ana@example.com", "senha": "uma-senha-segura"})
+    assert antiga.status_code == 401
+
+
+def test_recuperacao_nao_revela_se_o_email_existe(client):
+    cadastrar(client, "cliente", cliente_json())
+    existe, codigo = pedir_codigo(client)
+    nao_existe, sem_codigo = pedir_codigo(client, email="ninguem@example.com")
+    tipo_errado, sem_codigo_2 = pedir_codigo(client, tipo="nutricionista")
+
+    assert existe.status_code == nao_existe.status_code == tipo_errado.status_code == 200
+    assert existe.json == nao_existe.json == tipo_errado.json
+    assert codigo is not None and sem_codigo is None and sem_codigo_2 is None
+
+
+def test_codigo_bloqueia_apos_tentativas_e_tem_intervalo_de_envio(client):
+    cadastrar(client, "cliente", cliente_json())
+    _, codigo = pedir_codigo(client)
+    errado = "000000" if codigo != "000000" else "111111"
+    for _ in range(5):
+        assert verificar(client, errado).status_code == 400
+    # Esgotadas as tentativas, nem o código certo vale mais.
+    assert verificar(client, codigo).status_code == 400
+
+    # Pedido repetido em menos de 1 minuto: mesma resposta, mas nenhum e-mail novo.
+    resposta, novo = pedir_codigo(client)
+    assert resposta.status_code == 200 and novo is None
+
+
+def test_codigo_expirado_e_novo_codigo_invalida_o_anterior(client):
+    cadastrar(client, "cliente", cliente_json())
+    _, primeiro = pedir_codigo(client)
+    registro = CodigoRecuperacaoSenha.query.one()
+    registro.criado_em -= timedelta(minutes=2)  # passa do intervalo mínimo entre envios
+    db.session.commit()
+
+    _, segundo = pedir_codigo(client)
+    assert segundo is not None
+    if primeiro != segundo:
+        assert verificar(client, primeiro).status_code == 400
+
+    atual = CodigoRecuperacaoSenha.query.filter(CodigoRecuperacaoSenha.usado_em.is_(None)).one()
+    atual.expira_em = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
+    db.session.commit()
+    assert verificar(client, segundo).status_code == 400
+
+
+def test_token_de_login_nao_redefine_senha(client):
+    _, headers = criar_cliente_logado(client)
+    resposta = client.post("/auth/senha/redefinir", json={"nova_senha": "minha-senha-nova"}, headers=headers)
+    assert resposta.status_code == 401
+
+
+def test_recuperacao_so_com_email_descobre_o_tipo_da_conta(client):
+    cadastrar(client, "nutricionista", nutricionista_json())
+    with mail.record_messages() as enviados:
+        resposta = client.post("/auth/senha/esqueci", json={"email": "bruno@example.com"})
+    assert resposta.status_code == 200
+    assert enviados and enviados[0].recipients == ["bruno@example.com"]
+    codigo = re.search(r"\b(\d{6})\b", enviados[0].body).group(1)
+
+    verificado = client.post("/auth/senha/verificar", json={"email": "bruno@example.com", "codigo": codigo})
+    assert verificado.status_code == 200
+    cabecalho = {"Authorization": f"Bearer {verificado.json['token_redefinicao']}"}
+    assert client.post("/auth/senha/redefinir", json={"nova_senha": "senha-nova-do-bruno"}, headers=cabecalho).status_code == 200
+    entrar(client, "bruno@example.com", "senha-nova-do-bruno", "nutricionista")
+
+
+# ---------------------------------------------------------------- cliente cadastrado pelo profissional
+
+
+def novo_cliente_json(**alteracoes):
+    dados = cliente_json(cpf=CPF_CARLA, email="carla@example.com", nome="Carla Souza")
+    for campo in ("senha", "id_nutricionista"):
+        dados.pop(campo)
+    dados["avaliacao"] = {"peso": "72,5", "altura": 165, "circunferencia_cintura": 80, "percentual_gordura": 28.4}
+    dados["anamnese"] = {"historico_saude": "Hipertensão controlada", "consumo_agua": "1,5 L por dia"}
+    dados.update(alteracoes)
+    return dados
+
+
+def test_profissional_cadastra_cliente_com_avaliacao_e_anamnese(client):
+    _, headers = criar_nutricionista_logado(client)
+    resposta = client.post("/profissional/clientes", json=novo_cliente_json(), headers=headers)
+    assert resposta.status_code == 201, resposta.json
+    id_cliente = resposta.json["id"]
+
+    # Já aparece na lista do profissional, vinculado a ele.
+    lista = client.get("/profissional/clientes", headers=headers).json["clientes"]
+    assert [c["id"] for c in lista] == [id_cliente]
+    assert Consentimento.query.filter_by(tipo_usuario="cliente", id_usuario=id_cliente).count() == 1
+
+    avaliacoes = client.get(f"/profissional/clientes/{id_cliente}/avaliacoes", headers=headers).json["avaliacoes"]
+    assert len(avaliacoes) == 1
+    assert avaliacoes[0]["peso"] == 72.5 and avaliacoes[0]["altura"] == 165.0
+    assert avaliacoes[0]["imc"] == 26.6
+    assert avaliacoes[0]["circunferencia_cintura"] == 80.0 and avaliacoes[0]["circunferencia_quadril"] is None
+
+    anamneses = client.get(f"/profissional/clientes/{id_cliente}/anamnese", headers=headers).json["anamneses"]
+    assert anamneses[0]["historico_saude"] == "Hipertensão controlada"
+
+    # Sem senha conhecida: o cliente cria a dele pela recuperação de senha.
+    with mail.record_messages() as enviados:
+        client.post("/auth/senha/esqueci", json={"email": "carla@example.com"})
+    codigo = re.search(r"\b(\d{6})\b", enviados[0].body).group(1)
+    token = client.post("/auth/senha/verificar", json={"email": "carla@example.com", "codigo": codigo}).json["token_redefinicao"]
+    client.post("/auth/senha/redefinir", json={"nova_senha": "senha-da-carla"}, headers={"Authorization": f"Bearer {token}"})
+    entrar(client, "carla@example.com", "senha-da-carla", "cliente")
+
+
+def test_cadastro_pelo_profissional_valida_dados(client):
+    _, headers = criar_nutricionista_logado(client)
+    sem_peso = novo_cliente_json(avaliacao={"altura": 165})
+    assert client.post("/profissional/clientes", json=sem_peso, headers=headers).status_code == 400
+    altura_absurda = novo_cliente_json(avaliacao={"peso": 70, "altura": 1.65})
+    assert client.post("/profissional/clientes", json=altura_absurda, headers=headers).status_code == 400
+    sem_aceite = novo_cliente_json(aceite_termos=False)
+    assert client.post("/profissional/clientes", json=sem_aceite, headers=headers).status_code == 400
+    assert Cliente.query.count() == 0  # nada fica gravado pela metade
+
+    # Anamnese é opcional.
+    sem_anamnese = novo_cliente_json(anamnese={})
+    assert client.post("/profissional/clientes", json=sem_anamnese, headers=headers).status_code == 201
+    assert client.post("/profissional/clientes", json=sem_anamnese, headers=headers).status_code == 409
+
+
+def test_estudante_cadastra_cliente_e_cliente_nao_cadastra(client):
+    _, headers_cliente = criar_cliente_logado(client)
+    assert client.post("/profissional/clientes", json=novo_cliente_json(), headers=headers_cliente).status_code == 403
+
+    id_estudante, headers_estudante = criar_nutricionista_logado(client, tipo_profissional="estudante", crn=None)
+    resposta = client.post("/profissional/clientes", json=novo_cliente_json(), headers=headers_estudante)
+    assert resposta.status_code == 201, resposta.json
+    id_cliente = resposta.json["id"]
+    assert db.session.get(Cliente, id_cliente).id_nutricionista == id_estudante
+    lista = client.get("/profissional/clientes", headers=headers_estudante).json["clientes"]
+    assert [c["id"] for c in lista] == [id_cliente]
+    assert client.get(f"/profissional/clientes/{id_cliente}/avaliacoes", headers=headers_estudante).status_code == 200
+
+    # O estudante continua fora da lista pública em que o cliente escolhe o profissional.
+    assert client.get("/nutricionistas").json["nutricionistas"] == []
+
+
+def test_nova_avaliacao_entra_no_historico_e_respeita_vinculo(client):
+    _, headers_bruno = criar_nutricionista_logado(client)
+    id_cliente = client.post("/profissional/clientes", json=novo_cliente_json(), headers=headers_bruno).json["id"]
+    nova = client.post(f"/profissional/clientes/{id_cliente}/avaliacoes", json={"peso": 70, "altura": 165}, headers=headers_bruno)
+    assert nova.status_code == 201
+    assert nova.json["circunferencia_cintura"] is None
+    historico = client.get(f"/profissional/clientes/{id_cliente}/avaliacoes", headers=headers_bruno).json["avaliacoes"]
+    assert [a["peso"] for a in historico] == [70.0, 72.5]
+
+    _, headers_outro = criar_nutricionista_logado(
+        client, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321"
+    )
+    assert client.get(f"/profissional/clientes/{id_cliente}/avaliacoes", headers=headers_outro).status_code == 404
+    assert client.post(f"/profissional/clientes/{id_cliente}/avaliacoes", json={"peso": 70, "altura": 165}, headers=headers_outro).status_code == 404
+
+
+def test_lista_mostra_codigo_e_ultima_avaliacao_e_busca_por_codigo(client):
+    _, headers = criar_nutricionista_logado(client)
+    id_cliente = client.post("/profissional/clientes", json=novo_cliente_json(), headers=headers).json["id"]
+    [item] = client.get("/profissional/clientes", headers=headers).json["clientes"]
+    assert item["codigo"] == f"#{id_cliente:04d}"
+    assert item["ultima_avaliacao"] is not None
+
+    assert len(client.get(f"/profissional/clientes?q=%23{id_cliente:04d}", headers=headers).json["clientes"]) == 1
+    assert len(client.get(f"/profissional/clientes?q={id_cliente}", headers=headers).json["clientes"]) == 1
+    assert client.get("/profissional/clientes?q=99999", headers=headers).json["clientes"] == []
+
+    resumo = client.get("/profissional/resumo", headers=headers).json
+    assert resumo["total_avaliacoes"] == 1
+    assert resumo["clientes_recentes"][0]["codigo"] == item["codigo"]
+    assert client.get(f"/profissional/clientes/{id_cliente}", headers=headers).json["ultima_avaliacao"] == item["ultima_avaliacao"]
+
+
+# ---------------------------------------------------------------- vínculos: CRN e cliente existente
+
+
+def test_busca_de_nutricionista_pelo_crn(client):
+    id_nutri = cadastrar(client, "nutricionista", nutricionista_json())  # CRN-3/12345
+    for digitado in ("CRN-3/12345", "crn3 12345", "CRN 3 12345"):
+        achados = client.get("/nutricionistas", query_string={"crn": digitado}).json["nutricionistas"]
+        assert [n["id"] for n in achados] == [id_nutri]
+    assert client.get("/nutricionistas", query_string={"crn": "CRN-4/99999"}).json["nutricionistas"] == []
+    assert client.get("/nutricionistas", query_string={"crn": "abc"}).status_code == 400
+
+
+def pedir_vinculo(client, headers, email="ana@example.com"):
+    with mail.record_messages() as enviados:
+        resposta = client.post("/profissional/clientes/vincular/solicitar", json={"email": email}, headers=headers)
+    codigo = re.search(r"\b(\d{6})\b", enviados[0].body).group(1) if enviados else None
+    return resposta, codigo, (enviados[0].body if enviados else None)
+
+
+def test_estudante_vincula_cliente_existente_com_codigo_do_cliente(client):
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    id_cliente = cadastrar(client, "cliente", cliente_json(id_nutricionista=id_nutri))
+    id_estudante, headers_estudante = criar_nutricionista_logado(
+        client, nome="Eva Estudante", cpf=CPF_DAVI, email="eva@example.com", tipo_profissional="estudante", crn=None
+    )
+
+    resposta, codigo, corpo = pedir_vinculo(client, headers_estudante)
+    assert resposta.status_code == 200 and codigo
+    assert "Eva Estudante" in corpo and "estudante de nutrição" in corpo
+    assert "Bruno Lima" in corpo  # o cliente é avisado de que deixará o profissional atual
+
+    # Antes de confirmar, o estudante não vê nada do cliente.
+    assert client.get(f"/profissional/clientes/{id_cliente}", headers=headers_estudante).status_code == 404
+
+    errado = "000000" if codigo != "000000" else "111111"
+    confirmar = "/profissional/clientes/vincular/confirmar"
+    assert client.post(confirmar, json={"email": "ana@example.com", "codigo": errado}, headers=headers_estudante).status_code == 400
+    ok = client.post(confirmar, json={"email": "ana@example.com", "codigo": codigo}, headers=headers_estudante)
+    assert ok.status_code == 200 and ok.json["id"] == id_cliente
+
+    assert db.session.get(Cliente, id_cliente).id_nutricionista == id_estudante
+    assert client.get(f"/profissional/clientes/{id_cliente}", headers=headers_estudante).status_code == 200
+    assert client.get(f"/profissional/clientes/{id_cliente}", headers=headers_nutri).status_code == 404
+    # Código de uso único; e o cliente já é dele.
+    assert client.post(confirmar, json={"email": "ana@example.com", "codigo": codigo}, headers=headers_estudante).status_code == 400
+    assert pedir_vinculo(client, headers_estudante)[0].status_code == 409
+
+
+def test_vinculo_nao_revela_emails_e_codigo_e_do_profissional_que_pediu(client):
+    _, headers_nutri = criar_nutricionista_logado(client)
+    cadastrar(client, "cliente", cliente_json())
+    _, headers_outro = criar_nutricionista_logado(client, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+
+    existe, codigo, _ = pedir_vinculo(client, headers_nutri)
+    nao_existe, sem_codigo, _ = pedir_vinculo(client, headers_nutri, email="ninguem@example.com")
+    assert existe.status_code == nao_existe.status_code == 200 and existe.json == nao_existe.json
+    assert codigo and sem_codigo is None
+
+    # Outro profissional não consegue usar o código que foi gerado para o primeiro.
+    roubo = client.post(
+        "/profissional/clientes/vincular/confirmar", json={"email": "ana@example.com", "codigo": codigo}, headers=headers_outro
+    )
+    assert roubo.status_code == 400
+
+    _, headers_cliente = criar_cliente_logado(client, cpf=CPF_CARLA, email="carla@example.com")
+    assert client.post("/profissional/clientes/vincular/solicitar", json={"email": "ana@example.com"}, headers=headers_cliente).status_code == 403
+
+
+def test_codigos_usam_hmac_e_aceitam_os_antigos_em_scrypt(client):
+    from werkzeug.security import generate_password_hash
+    from services.codigos import codigo_confere, hash_codigo
+
+    assert hash_codigo("123456").startswith("hmac-sha256$")
+    assert codigo_confere(hash_codigo("123456"), "123456")
+    assert not codigo_confere(hash_codigo("123456"), "654321")
+    assert codigo_confere(generate_password_hash("123456"), "123456")  # códigos antigos
+
+    cadastrar(client, "cliente", cliente_json())
+    pedir_codigo(client)
+    assert CodigoRecuperacaoSenha.query.one().codigo_hash.startswith("hmac-sha256$")
+
+
+def test_falta_de_memoria_no_hash_vira_503_e_nao_senha_errada(client, monkeypatch):
+    cadastrar(client, "cliente", cliente_json())
+
+    def sem_memoria(*_args, **_kwargs):
+        raise ValueError("[common libcrypto routines] malloc failure")
+
+    monkeypatch.setattr("routes.autenticacao.check_password_hash", sem_memoria)
+    client.application.config["PROPAGATE_EXCEPTIONS"] = False
+    resposta = client.post("/auth/login", json={"email": "ana@example.com", "senha": "uma-senha-segura"})
+    assert resposta.status_code == 503
+    assert "memória" in resposta.json["erro"]
+
+
+# ---------------------------------------------------------------- alimentos, plano alimentar e refeições
+
+
+@pytest.fixture
+def taco(client):
+    """Importa a TACO real (dados/taco) no SQLite do teste."""
+    import importlib.util
+    from pathlib import Path
+
+    caminho = Path(__file__).resolve().parent.parent / "scripts" / "importar_taco.py"
+    especificacao = importlib.util.spec_from_file_location("importar_taco", caminho)
+    modulo = importlib.util.module_from_spec(especificacao)
+    especificacao.loader.exec_module(modulo)
+    modulo.importar()
+    return client
+
+
+def achar(client, headers, busca):
+    resposta = client.get("/alimentos", query_string={"q": busca}, headers=headers)
+    assert resposta.status_code == 200, resposta.json
+    return resposta.json["alimentos"]
+
+
+def test_importacao_da_taco_e_consulta(taco):
+    from models import Alimento, AlimentoNutriente
+
+    assert Alimento.query.count() == 597
+    assert AlimentoNutriente.query.count() > 20000
+    _, headers = criar_nutricionista_logado(taco)
+    [arroz] = achar(taco, headers, "arroz integral cozido")
+    assert arroz["fonte"] == "TACO" and arroz["codigo_fonte"] == "1" and arroz["estado_preparo"] == "cozido"
+    assert arroz["por_100g"] == {"calorias": 124.0, "proteinas_g": 2.6, "carboidratos_g": 25.8, "gorduras_g": 1.0, "fibras_g": 2.7}
+
+    detalhe = taco.get(f"/alimentos/{arroz['id']}", headers=headers).json
+    nomes = {n["nome"] for n in detalhe["nutrientes"]}
+    assert {"Energia", "Ferro", "Ácidos graxos saturados"} <= nomes
+    assert detalhe["fonte_detalhe"]["nome"] == "TACO"
+    assert "Cereais e derivados" in taco.get("/alimentos/categorias", headers=headers).json["categorias"]
+    assert taco.get("/alimentos").status_code == 401
+
+
+def test_alimento_proprio_e_medida_caseira(taco):
+    id_nutri, headers = criar_nutricionista_logado(taco)
+    proprio = taco.post("/alimentos", headers=headers, json={
+        "nome": "Bolo de banana caseiro", "categoria": "Receitas", "referencia": "Receita própria",
+        "nutrientes": {"Energia": 280, "Proteína": "5,5", "Carboidrato": 40},
+    })
+    assert proprio.status_code == 201, proprio.json
+    assert proprio.json["proprio"] is True and proprio.json["por_100g"]["proteinas_g"] == 5.5
+    sem_energia = {"nome": "Sem energia", "categoria": "X", "nutrientes": {}}
+    assert taco.post("/alimentos", headers=headers, json=sem_energia).status_code == 400
+
+    # Outro profissional não vê o alimento próprio; o cliente do autor vê.
+    _, headers_outro = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    assert achar(taco, headers_outro, "bolo de banana") == []
+    _, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    assert len(achar(taco, headers_cliente, "bolo de banana")) == 1
+
+    [arroz] = achar(taco, headers, "arroz integral cozido")
+    url = f"/alimentos/{arroz['id']}/medidas"
+    assert taco.post(url, headers=headers, json={"descricao": "1 colher de sopa cheia", "quantidade_g": 25}).status_code == 201
+    assert taco.post(url, headers=headers, json={"descricao": "1 colher de sopa cheia", "quantidade_g": 30}).status_code == 409
+    assert taco.post(url, headers=headers_cliente, json={"descricao": "x", "quantidade_g": 1}).status_code == 403
+    assert taco.get(f"/alimentos/{arroz['id']}", headers=headers_cliente).json["medidas"][0]["quantidade_g"] == 25.0
+
+
+def test_plano_alimentar_completo_com_historico_e_visao_do_cliente(taco):
+    id_nutri, headers = criar_nutricionista_logado(taco)
+    id_cliente, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    [arroz] = achar(taco, headers, "arroz integral cozido")
+    id_medida = taco.post(f"/alimentos/{arroz['id']}/medidas", headers=headers,
+                          json={"descricao": "1 colher de sopa cheia", "quantidade_g": 25}).json["id"]
+    banana = achar(taco, headers, "banana prata crua")[0]
+
+    itens = [
+        {"nome_refeicao": "Almoço", "horario": "12:30", "id_alimento": arroz["id"], "quantidade": 4,
+         "unidade_medida": "medida", "id_medida_caseira": id_medida, "orientacao": "Pode trocar por arroz branco"},
+        {"nome_refeicao": "Café da manhã", "horario": "07:00", "id_alimento": banana["id"], "quantidade": 120},
+    ]
+    criado = taco.post(f"/profissional/clientes/{id_cliente}/planos", headers=headers, json={
+        "nome_plano": "Reeducação alimentar", "orientacoes": "Beber 2 L de água", "itens": itens, "ativar": True})
+    assert criado.status_code == 201, criado.json
+    plano = criado.json
+    assert plano["status"] == "ATIVO"
+    assert [r["nome"] for r in plano["refeicoes"]] == ["Café da manhã", "Almoço"]  # ordem por horário
+    almoco = plano["refeicoes"][1]["itens"][0]
+    assert almoco["gramas"] == 100.0 and almoco["medida"] == "1 colher de sopa cheia"
+    assert almoco["nutrientes"]["calorias"] == 124.0
+    assert {h["tipo"] for h in plano["historico"]} == {"ATIVACAO", "CRIACAO"}
+
+    # O cliente vê o plano ativo, mas não altera (RN03).
+    visto = taco.get("/cliente/plano", headers=headers_cliente).json["plano"]
+    assert visto["id"] == plano["id"] and "historico" not in visto
+    assert taco.put(f"/profissional/planos/{plano['id']}", headers=headers_cliente, json={}).status_code == 403
+
+    # Medida caseira de outro alimento é recusada.
+    errado = [dict(itens[1], unidade_medida="medida", id_medida_caseira=id_medida)]
+    url_plano = f"/profissional/planos/{plano['id']}"
+    assert taco.put(url_plano, headers=headers, json={"nome_plano": "X", "itens": errado}).status_code == 400
+
+    editado = taco.put(url_plano, headers=headers, json={"nome_plano": "Reeducação v2", "itens": itens[:1]})
+    assert editado.status_code == 200 and editado.json["total_itens"] == 1
+    assert "EDICAO" in [h["tipo"] for h in editado.json["historico"]]
+
+    # Ativar um segundo plano conclui o primeiro.
+    segundo = taco.post(f"/profissional/clientes/{id_cliente}/planos", headers=headers,
+                        json={"nome_plano": "Fase 2", "itens": itens[1:], "ativar": True}).json
+    lista = taco.get(f"/profissional/clientes/{id_cliente}/planos", headers=headers).json["planos"]
+    assert {p["id"]: p["status"] for p in lista} == {plano["id"]: "CONCLUIDO", segundo["id"]: "ATIVO"}
+    assert taco.put(url_plano, headers=headers, json={"nome_plano": "Y", "itens": itens}).status_code == 409
+
+    # Outro profissional não acessa.
+    _, headers_outro = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    assert taco.get(url_plano, headers=headers_outro).status_code == 404
+
+
+def test_cliente_registra_refeicao_e_profissional_acompanha(taco):
+    from models import HistoricoAlimentar, ResumoNutricionalRefeicao
+
+    id_nutri, headers = criar_nutricionista_logado(taco)
+    id_cliente, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    [arroz] = achar(taco, headers_cliente, "arroz integral cozido")
+    banana = achar(taco, headers_cliente, "banana prata crua")[0]
+    taco.post(f"/profissional/clientes/{id_cliente}/planos", headers=headers, json={
+        "nome_plano": "Plano", "ativar": True,
+        "itens": [{"nome_refeicao": "Almoço", "id_alimento": arroz["id"], "quantidade": 200}]})
+
+    registro = taco.post("/cliente/refeicoes", headers=headers_cliente, json={
+        "nome_refeicao": "Almoço", "itens": [
+            {"id_alimento": arroz["id"], "quantidade": 150},
+            {"id_alimento": banana["id"], "quantidade": "100"},
+        ]})
+    assert registro.status_code == 201, registro.json
+    dia = registro.json
+    assert len(dia["refeicoes"]) == 1
+    assert dia["refeicoes"][0]["total"]["calorias"] == round(124 * 1.5 + banana["por_100g"]["calorias"], 2)
+    assert dia["planejado"]["calorias"] == 248.0 and dia["plano"] == "Plano"
+    assert dia["ultimos_dias"][-1]["refeicoes"] == 1
+    assert HistoricoAlimentar.query.filter_by(id_cliente=id_cliente).count() == 1
+    assert float(ResumoNutricionalRefeicao.query.one().calorias) == dia["total_dia"]["calorias"]
+
+    visto = taco.get(f"/profissional/clientes/{id_cliente}/refeicoes", headers=headers).json
+    assert visto["total_dia"] == dia["total_dia"]
+    vazio = {"nome_refeicao": "Jantar", "itens": []}
+    assert taco.post("/cliente/refeicoes", headers=headers_cliente, json=vazio).status_code == 400
+    futuro = {"nome_refeicao": "Jantar", "data_hora": "2999-01-01T20:00", "itens": [{"id_alimento": arroz["id"], "quantidade": 10}]}
+    assert taco.post("/cliente/refeicoes", headers=headers_cliente, json=futuro).status_code == 400
+
+    apagado = taco.delete(f"/cliente/refeicoes/{dia['refeicoes'][0]['id']}", headers=headers_cliente)
+    assert apagado.status_code == 200 and apagado.json["refeicoes"] == []
+    _, headers_outro = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    assert taco.get(f"/profissional/clientes/{id_cliente}/refeicoes", headers=headers_outro).status_code == 404

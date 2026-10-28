@@ -1,0 +1,205 @@
+/**
+ * Diário alimentar: o cliente registra o que comeu (RF10) e o profissional acompanha (RF11).
+ * Mostra o dia escolhido, o consumido × planejado (plano ativo) e os últimos 7 dias.
+ */
+import { useEffect, useState } from 'react';
+import { registrarRefeicao } from '../api.js';
+import { calcularItem, formatar, itemDeAlimento, itemParaApi, LinhaItem, MacroResumo, SeletorAlimento, somar } from '../alimentos.jsx';
+import { EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
+import { useCarregar } from '../hooks.js';
+import { NOMES_REFEICOES } from './Planos.jsx';
+
+function dataLocal(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function agoraLocal() {
+  const d = new Date();
+  return `${dataLocal(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function quantidadeTexto(item) {
+  if (item.unidade_medida === 'medida' && item.medida) return `${formatar(item.quantidade, 2)} × ${item.medida} (${formatar(item.gramas)} g)`;
+  return `${formatar(item.quantidade)} g`;
+}
+
+function Comparacao({ consumido, planejado, plano }) {
+  const linhas = [['Energia', 'calorias', 'kcal', 0], ['Proteínas', 'proteinas_g', 'g', 1], ['Carboidratos', 'carboidratos_g', 'g', 1], ['Gorduras', 'gorduras_g', 'g', 1], ['Fibras', 'fibras_g', 'g', 1]];
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead><tr><th /><th>Consumido</th><th>Planejado{plano && ` (${plano})`}</th><th>Diferença</th></tr></thead>
+        <tbody>
+          {linhas.map(([rotulo, chave, unidade, casas]) => {
+            const diferenca = planejado ? consumido[chave] - planejado[chave] : null;
+            return (
+              <tr key={chave}>
+                <td>{rotulo}</td>
+                <td><strong>{formatar(consumido[chave], casas)} {unidade}</strong></td>
+                <td>{planejado ? `${formatar(planejado[chave], casas)} ${unidade}` : '—'}</td>
+                <td>{diferenca == null ? '—' : `${diferenca > 0 ? '+' : ''}${formatar(diferenca, casas)} ${unidade}`}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * `carregar(data)` busca o diário; `onApagar(id)` (só para o cliente) apaga uma refeição.
+ * `foco` ({ data, n }) muda a cada refeição registrada: o diário vai para aquele dia e recarrega.
+ */
+export function DiarioView({ carregar, onApagar, foco, vazio }) {
+  const [data, setData] = useState(dataLocal());
+  const { carregando, erro, dados: diario, recarregar } = useCarregar(() => carregar(data), [data, foco?.n]);
+  const [erroApagar, setErroApagar] = useState('');
+
+  useEffect(() => {
+    if (foco?.data) setData(foco.data);
+  }, [foco]);
+
+  async function apagar(id) {
+    if (!window.confirm('Apagar esta refeição?')) return;
+    setErroApagar('');
+    try {
+      await onApagar(id);
+      recarregar();
+    } catch (requestError) {
+      setErroApagar(requestError.message);
+    }
+  }
+
+  return (
+    <>
+      <section className="panel" style={{ marginTop: 20 }}>
+        <div className="panel-head" style={{ flexWrap: 'wrap', gap: 12 }}>
+          <h3>Diário de {formatarData(data)}</h3>
+          <input aria-label="Dia" type="date" value={data} max={dataLocal()} onChange={(event) => event.target.value && setData(event.target.value)} style={{ width: 'auto' }} />
+        </div>
+        <ErrorMessage>{erro || erroApagar}</ErrorMessage>
+        {carregando && !diario && <Loading />}
+        {diario && <Comparacao consumido={diario.total_dia} planejado={diario.planejado} plano={diario.plano} />}
+      </section>
+
+      {diario && diario.refeicoes.length === 0 && (
+        <section className="panel" style={{ marginTop: 16 }}><EmptyState title="Nenhuma refeição neste dia">{vazio}</EmptyState></section>
+      )}
+      {diario && diario.refeicoes.map((refeicao) => (
+        <section className="panel" style={{ marginTop: 16 }} key={refeicao.id}>
+          <div className="panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <h3><span style={{ color: 'var(--text-muted)', marginRight: 8 }}>{refeicao.data_hora.slice(11, 16)}</span>{refeicao.nome_refeicao}</h3>
+            <span className="date"><MacroResumo valores={refeicao.total} /></span>
+          </div>
+          <ul style={{ paddingLeft: 18, fontSize: 14, lineHeight: 1.8 }}>
+            {refeicao.itens.map((item, indice) => (
+              <li key={indice}>{item.alimento} · {quantidadeTexto(item)} · {formatar(item.nutrientes.calorias, 0)} kcal{item.observacoes && <span style={{ color: 'var(--text-muted)' }}> · {item.observacoes}</span>}</li>
+            ))}
+          </ul>
+          {refeicao.observacoes && <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginTop: 6 }}>{refeicao.observacoes}</p>}
+          {onApagar && <button className="btn-ghost item-remove" type="button" onClick={() => apagar(refeicao.id)} style={{ marginTop: 8 }}>Apagar refeição</button>}
+        </section>
+      ))}
+
+      {diario && (
+        <section className="panel" style={{ marginTop: 16 }}>
+          <div className="panel-head"><h3>Últimos 7 dias</h3></div>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>Dia</th><th>Refeições</th><th>Energia</th><th>Proteínas</th><th>Carboidratos</th><th>Gorduras</th></tr></thead>
+              <tbody>
+                {[...diario.ultimos_dias].reverse().map((dia) => (
+                  <tr key={dia.data}>
+                    <td><button className="name-link text-button" style={{ textDecoration: 'none' }} type="button" onClick={() => setData(dia.data)}>{formatarData(dia.data)}</button></td>
+                    <td>{dia.refeicoes}</td>
+                    <td>{formatar(dia.total.calorias, 0)} kcal</td>
+                    <td>{formatar(dia.total.proteinas_g)} g</td>
+                    <td>{formatar(dia.total.carboidratos_g)} g</td>
+                    <td>{formatar(dia.total.gorduras_g)} g</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+/** Formulário do cliente para registrar uma refeição feita. */
+export function NovaRefeicao({ onRegistrada }) {
+  const [nome, setNome] = useState('');
+  const [momento, setMomento] = useState(agoraLocal());
+  const [observacoes, setObservacoes] = useState('');
+  const [itens, setItens] = useState([]);
+  const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [salvou, setSalvou] = useState(false);
+
+  async function adicionar(alimento) {
+    setSalvou(false);
+    const item = await itemDeAlimento(alimento, { observacoes: '' });
+    setItens((lista) => [...lista, item]);
+  }
+
+  async function enviar(event) {
+    event.preventDefault();
+    setErro('');
+    if (!itens.length) return setErro('Adicione ao menos um alimento.');
+    if (itens.some((i) => calcularItem(i).gramas == null)) return setErro('Informe a quantidade de todos os alimentos.');
+    setSalvando(true);
+    try {
+      await registrarRefeicao({
+        nome_refeicao: nome,
+        data_hora: momento,
+        observacoes: observacoes || null,
+        itens: itens.map((i) => itemParaApi(i, { observacoes: i.orientacao || null })),
+      });
+      setItens([]);
+      setObservacoes('');
+      setNome('');
+      setMomento(agoraLocal());
+      setSalvou(true);
+      onRegistrada(momento.slice(0, 10));
+    } catch (requestError) {
+      setErro(requestError.message);
+    } finally {
+      setSalvando(false);
+    }
+    return undefined;
+  }
+
+  const total = somar(itens.map((i) => calcularItem(i).nutrientes));
+  return (
+    <form className="panel" style={{ marginTop: 20 }} onSubmit={enviar}>
+      <div className="panel-head"><h3>Nova refeição</h3>{itens.length > 0 && <span className="date"><MacroResumo valores={total} /></span>}</div>
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="refeicao-nome">Refeição</label>
+          <input id="refeicao-nome" list="nomes-refeicoes-cliente" maxLength="50" placeholder="Ex.: Almoço" value={nome} onChange={(event) => setNome(event.target.value)} required />
+          <datalist id="nomes-refeicoes-cliente">{NOMES_REFEICOES.map((n) => <option key={n} value={n} />)}</datalist>
+        </div>
+        <div className="field"><label htmlFor="refeicao-quando">Quando</label><input id="refeicao-quando" type="datetime-local" max={agoraLocal()} value={momento} onChange={(event) => setMomento(event.target.value)} required /></div>
+      </div>
+      <div style={{ marginTop: 6 }}>
+        {itens.map((item) => (
+          <LinhaItem
+            key={item.chave}
+            item={item}
+            comOrientacao
+            rotuloOrientacao="Observação"
+            onChange={(novo) => setItens((lista) => lista.map((i) => (i.chave === novo.chave ? novo : i)))}
+            onRemover={() => setItens((lista) => lista.filter((i) => i.chave !== item.chave))}
+          />
+        ))}
+      </div>
+      <div style={{ marginTop: 12 }}><SeletorAlimento id="busca-refeicao" rotulo="O que você comeu?" onEscolher={adicionar} /></div>
+      <div className="field" style={{ marginTop: 12 }}><label htmlFor="refeicao-obs">Observações (opcional)</label><textarea id="refeicao-obs" rows={2} maxLength="2000" placeholder="Ex.: comi fora de casa" value={observacoes} onChange={(event) => setObservacoes(event.target.value)} /></div>
+      <ErrorMessage>{erro}</ErrorMessage>
+      {salvou && <p className="form-message success" role="status">Refeição registrada.</p>}
+      <div className="form-actions"><button className="btn btn-primary btn-inline" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Registrar refeição'}</button></div>
+    </form>
+  );
+}

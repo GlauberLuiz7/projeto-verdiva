@@ -1,0 +1,57 @@
+"""Validações reutilizáveis (sem dependência de Flask)."""
+
+import re
+from datetime import date
+
+
+def cpf_valido(cpf):
+    """Valida CPF com 11 dígitos numéricos, incluindo os dois dígitos verificadores."""
+    if not isinstance(cpf, str) or len(cpf) != 11 or not cpf.isdigit():
+        return False
+    if len(set(cpf)) == 1:  # 00000000000, 11111111111...
+        return False
+    for tamanho in (9, 10):
+        soma = sum(int(d) * peso for d, peso in zip(cpf[:tamanho], range(tamanho + 1, 1, -1)))
+        if (soma * 10 % 11) % 10 != int(cpf[tamanho]):
+            return False
+    return True
+
+
+def idade_em_anos(nascimento, hoje=None):
+    hoje = hoje or date.today()
+    return hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
+
+
+PERFIS_PROFISSIONAIS = ("estudante", "nutricionista")
+
+# CRN-<região>/<número>, com sufixo de letras opcional. Aceita variações de digitação
+# ("crn3 12345", "CRN-3/12345", "CRN-10/1234-P") e padroniza para CRN-3/12345.
+# Isto valida só o FORMATO: não prova que o registro existe nem que é da pessoa.
+_CRN_RE = re.compile(r"^CRN[\s-]*(\d{1,2})[\s/.\-]*(\d{2,7})(?:[\s/.\-]*([A-Z]{1,2}))?$")
+
+
+def normalizar_crn(texto):
+    """Devolve o CRN no formato padrão (ex.: CRN-3/12345) ou levanta ValueError."""
+    correspondencia = _CRN_RE.fullmatch(str(texto).strip().upper())
+    if not correspondencia:
+        raise ValueError("CRN em formato inválido. Use, por exemplo, CRN-3/12345.")
+    regiao, numero, sufixo = correspondencia.groups()
+    return f"CRN-{int(regiao)}/{numero}" + (f"-{sufixo}" if sufixo else "")
+
+
+def validar_perfil_profissional(data):
+    """Devolve (tipo_profissional, crn) a partir do corpo do cadastro.
+
+    Estudante não tem CRN (devolve None). Nutricionista precisa informar o CRN.
+    Se tipo_profissional não vier no corpo, assume "nutricionista" (compatível com o cadastro antigo).
+    """
+    tipo = data.get("tipo_profissional", "nutricionista")
+    if tipo not in PERFIS_PROFISSIONAIS:
+        raise ValueError("Informe se você é estudante ou nutricionista.")
+    if tipo == "estudante":
+        return tipo, None
+
+    crn = data.get("crn")
+    if not isinstance(crn, str) or not crn.strip():
+        raise ValueError("Informe o CRN para se cadastrar como nutricionista.")
+    return tipo, normalizar_crn(crn)

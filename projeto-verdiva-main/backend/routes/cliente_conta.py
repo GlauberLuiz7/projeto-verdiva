@@ -1,0 +1,47 @@
+"""Ações do próprio cliente sobre a sua conta."""
+
+from flask import Blueprint, g, jsonify
+
+from extensions import db
+from models import Cliente
+from routes.comum import buscar_nutricionista, erro, json_body, tratar_banco
+from security import papel_requerido
+
+cliente_bp = Blueprint("cliente", __name__, url_prefix="/cliente")
+
+
+@cliente_bp.patch("/nutricionista")
+@papel_requerido("cliente")
+@tratar_banco
+def vincular_nutricionista():
+    """Define (ou remove, com null) o nutricionista que acompanha o cliente logado."""
+    try:
+        data = json_body()
+        if "id_nutricionista" not in data:
+            raise ValueError("Informe id_nutricionista (inteiro ou null).")
+        novo_id = data["id_nutricionista"]
+        if novo_id is not None and (isinstance(novo_id, bool) or not isinstance(novo_id, int)):
+            raise ValueError("id_nutricionista deve ser um inteiro ou nulo.")
+    except ValueError as exc:
+        return erro(str(exc), 400)
+
+    profissional = None
+    if novo_id is not None:
+        profissional = buscar_nutricionista(novo_id)
+        if not profissional:
+            return erro("Nutricionista informado não encontrado.", 404)
+
+    cliente = db.session.get(Cliente, g.usuario_id)
+    if not cliente:
+        return erro("Usuário não encontrado.", 404)
+    cliente.id_nutricionista = novo_id
+    db.session.commit()
+
+    return jsonify(
+        id_nutricionista=novo_id,
+        nutricionista=(
+            {"id": profissional.id_nutricionista, "nome": profissional.nome, "crn": profissional.crn}
+            if profissional
+            else None
+        ),
+    ), 200

@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { buscarNutricionistaPorCrn } from './api.js';
+
+/**
+ * Campo "informe o CRN do seu nutricionista". Fica dentro de outros formulários, por isso
+ * Enter e o botão buscam em vez de enviar o formulário. Chama onEncontrar(nutricionista).
+ */
+export function BuscaCrn({ onEncontrar, id = 'busca-crn' }) {
+  const [crn, setCrn] = useState('');
+  const [estado, setEstado] = useState({ buscando: false, erro: '', achado: null });
+
+  async function buscar() {
+    if (!crn.trim()) return;
+    setEstado({ buscando: true, erro: '', achado: null });
+    try {
+      const nutricionista = await buscarNutricionistaPorCrn(crn.trim());
+      if (!nutricionista) {
+        setEstado({ buscando: false, erro: 'Nenhum nutricionista com esse CRN está cadastrado na Verdiva.', achado: null });
+        return;
+      }
+      setEstado({ buscando: false, erro: '', achado: nutricionista });
+      onEncontrar(nutricionista);
+    } catch (requestError) {
+      setEstado({ buscando: false, erro: requestError.message, achado: null });
+    }
+  }
+
+  return (
+    <div className="field">
+      <label htmlFor={id}>Ou informe o CRN do seu nutricionista</label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input
+          id={id}
+          placeholder="CRN-3/12345"
+          maxLength="20"
+          value={crn}
+          onChange={(event) => setCrn(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              buscar();
+            }
+          }}
+        />
+        <button className="btn btn-outline btn-inline" type="button" onClick={buscar} disabled={estado.buscando || !crn.trim()}>
+          {estado.buscando ? 'Buscando…' : 'Buscar'}
+        </button>
+      </div>
+      {estado.erro && <p className="form-message error" role="alert" style={{ marginTop: 8 }}>{estado.erro}</p>}
+      {estado.achado && (
+        <p className="form-message success" role="status" style={{ marginTop: 8 }}>
+          Encontrado: <strong>{estado.achado.nome}</strong> · {estado.achado.crn}. Ele já ficou selecionado.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function Brand() {
+  return (
+    <div className="brand">
+      <svg className="brand-mark" fill="none" viewBox="0 0 40 40" aria-hidden="true">
+        <path d="M20 3C11 3 4 12 4 22c0 10 8 15 16 15s16-5 16-15C36 12 29 3 20 3Z" fill="#C99A3E" />
+        <path d="M20 9v26M11 15c5 3 8 8 9 14M29 15c-5 3-8 8-9 14" stroke="#0E2A20" strokeWidth="1.8" />
+      </svg>
+      <span className="brand-name">Verdiva</span>
+    </div>
+  );
+}
+
+export function EmptyState({ title, children, action }) {
+  return (
+    <div className="empty-state">
+      <div className="empty-icon" aria-hidden="true">•</div>
+      <h3>{title}</h3>
+      <p>{children}</p>
+      {action}
+    </div>
+  );
+}
+
+export function Loading({ children = 'Carregando…' }) {
+  return <p className="notice" role="status">{children}</p>;
+}
+
+export function ErrorMessage({ children }) {
+  return children ? <p className="form-message error" role="alert">{children}</p> : null;
+}
+
+export function formatarDataHora(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+export function formatarData(iso) {
+  if (!iso) return '';
+  // "AAAA-MM-DD" sozinho seria lido como meia-noite UTC (o dia anterior no Brasil).
+  const soData = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (soData) return `${soData[3]}/${soData[2]}/${soData[1]}`;
+  return new Date(iso).toLocaleDateString('pt-BR');
+}
+
+export function iniciais(nome = '') {
+  return nome.split(' ').filter(Boolean).slice(0, 2).map((parte) => parte[0].toUpperCase()).join('') || '•';
+}

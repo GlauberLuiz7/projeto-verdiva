@@ -1,0 +1,39 @@
+"""Modelos mapeados às tabelas já existentes no MySQL."""
+
+from models.alimento import Alimento, AlimentoNutriente, FonteAlimento, MedidaCaseira, Nutriente
+from models.anamnese import CAMPOS_ANAMNESE, AnamneseNutricional
+from models.avaliacao import LIMITES_AVALIACAO, LIMITES_MEDIDA, AvaliacaoNutricional, MedidaCorporal
+from models.cliente import Cliente
+from models.consentimento import Consentimento
+from models.nutricionista import Nutricionista
+from models.plano import STATUS_PLANO, HistoricoPlanoAlimentar, ItemPlanoAlimentar, PlanoAlimentar
+from models.recuperacao_senha import CodigoRecuperacaoSenha
+from models.refeicao import HistoricoAlimentar, ItemRefeicao, Refeicao, ResumoNutricionalRefeicao
+from models.vinculo import CodigoVinculoCliente
+
+__all__ = [
+    "Alimento",
+    "AlimentoNutriente",
+    "AnamneseNutricional",
+    "AvaliacaoNutricional",
+    "CAMPOS_ANAMNESE",
+    "Cliente",
+    "CodigoRecuperacaoSenha",
+    "CodigoVinculoCliente",
+    "Consentimento",
+    "FonteAlimento",
+    "HistoricoAlimentar",
+    "HistoricoPlanoAlimentar",
+    "ItemPlanoAlimentar",
+    "ItemRefeicao",
+    "LIMITES_AVALIACAO",
+    "LIMITES_MEDIDA",
+    "MedidaCaseira",
+    "MedidaCorporal",
+    "Nutricionista",
+    "Nutriente",
+    "PlanoAlimentar",
+    "Refeicao",
+    "ResumoNutricionalRefeicao",
+    "STATUS_PLANO",
+]

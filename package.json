@@ -3,3 +3,9 @@
     "deve": "^0.0.0"
   }
 }
+
+{
+  "name": "verdiva",
+  "version": "1.0.0",
+  "main": "bin/server.js"
+}

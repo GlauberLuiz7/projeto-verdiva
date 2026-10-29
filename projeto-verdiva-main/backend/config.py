@@ -1,6 +1,7 @@
 """Configurações carregadas do arquivo .env."""
 
 import os
+import tempfile
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,6 +13,25 @@ load_dotenv(BASE_DIR / ".env")
 def _bool_from_env(name, default=False):
     value = os.getenv(name)
     return default if value is None else value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _ssl_do_banco():
+    """SSL para MySQL na nuvem (Aiven, TiDB...), ligado com DB_SSL=true.
+
+    DB_SSL_CA aceita o caminho do ca.pem ou o próprio conteúdo dele (no Vercel não há
+    arquivo, então o conteúdo vai na variável e é gravado em /tmp). Sem DB_SSL_CA,
+    usa os certificados do sistema.
+    """
+    if not _bool_from_env("DB_SSL", False):
+        return None
+    ca = os.getenv("DB_SSL_CA", "").strip()
+    if not ca:
+        return {"check_hostname": True}
+    if ca.startswith("-----BEGIN"):
+        caminho = Path(tempfile.gettempdir()) / "verdiva-db-ca.pem"
+        caminho.write_text(ca.replace("\\n", "\n") + "\n", encoding="utf-8")
+        ca = str(caminho)
+    return {"ca": ca, "check_hostname": True}
 
 
 class Config:
@@ -35,6 +55,11 @@ class Config:
         f"mysql+pymysql://{quote_plus(DB_USER)}:{quote_plus(DB_PASSWORD)}"
         f"@{DB_HOST}:{DB_PORT}/{quote_plus(DB_NAME)}?charset=utf8mb4"
     )
+    # pre_ping/recycle: bancos na nuvem derrubam conexões ociosas entre uma requisição e outra.
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280}
+    DB_SSL = _ssl_do_banco()
+    if DB_SSL:
+        SQLALCHEMY_ENGINE_OPTIONS["connect_args"] = {"ssl": DB_SSL}
 
     MAIL_SERVER = os.getenv("MAIL_SERVER", "")
     MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))

@@ -8,3 +8,5 @@ __pycache__/
 .coverage
 htmlcov/
 instance/
+.env.nuvem
+.env.vercel

@@ -13,7 +13,7 @@ import {
   solicitarVinculoCliente,
 } from '../api.js';
 import * as calc from '../calculos.js';
-import { EmptyState, ErrorMessage, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
+import { EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
 import { DiarioView } from './Diario.jsx';
@@ -256,7 +256,7 @@ export function ProfessionalNewClient({ current }) {
     try {
       const cliente = await cadastrarClienteProfissional({
         nome: form.get('nome'),
-        cpf: form.get('cpf'),
+        cpf: form.get('cpf').replace(/\D/g, ''),
         data_nascimento: form.get('data_nascimento'),
         telefone: form.get('telefone'),
         email: form.get('email'),
@@ -284,7 +284,7 @@ export function ProfessionalNewClient({ current }) {
           <div className="panel-head"><h3>Dados pessoais</h3></div>
           <div className="form-grid">
             <div className="field full"><label htmlFor="novo-nome">Nome completo</label><input id="novo-nome" name="nome" maxLength="100" required /></div>
-            <div className="field"><label htmlFor="novo-cpf">CPF (11 dígitos, só números)</label><input id="novo-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{11}" maxLength="11" required /></div>
+            <div className="field"><label htmlFor="novo-cpf">CPF (11 dígitos, só números)</label><input id="novo-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" maxLength="14" required onInput={(e) => { e.target.value = formatarCpf(e.target.value); }} /></div>
             <div className="field"><label htmlFor="novo-nascimento">Data de nascimento</label><input id="novo-nascimento" name="data_nascimento" type="date" lang="pt-BR" required /></div>
             <div className="field"><label htmlFor="novo-telefone">Telefone</label><input id="novo-telefone" name="telefone" type="tel" maxLength="14" required /></div>
             <div className="field"><label htmlFor="novo-email">E-mail</label><input id="novo-email" name="email" type="email" maxLength="255" required /></div>

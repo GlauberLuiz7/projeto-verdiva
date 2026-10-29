@@ -7,7 +7,7 @@ import {
   signIn,
   verificarCodigoRecuperacao,
 } from '../api.js';
-import { Brand, BuscaCrn } from '../components.jsx';
+import { Brand, BuscaCrn, formatarCpf } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 
 export function Login() {
@@ -127,7 +127,7 @@ export function Registration() {
     const payload = {
       tipo_usuario: role,
       nome: form.get('nome'),
-      cpf: form.get('cpf'),
+      cpf: form.get('cpf').replace(/\D/g, ''),
       data_nascimento: form.get('data_nascimento'),
       telefone: form.get('telefone'),
       email: form.get('email'),
@@ -190,7 +190,7 @@ export function Registration() {
             </fieldset>
           )}
           <div className="field"><label htmlFor="register-name">Nome completo</label><input id="register-name" name="nome" autoComplete="name" maxLength="100" required /></div>
-          <div className="field"><label htmlFor="register-cpf">CPF (11 dígitos, só números)</label><input id="register-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{11}" maxLength="11" required onInput={(e) => { e.target.value = e.target.value.replace(/\D/g, ''); }} /></div>
+          <div className="field"><label htmlFor="register-cpf">CPF (11 dígitos, só números)</label><input id="register-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" maxLength="14" required onInput={(e) => { e.target.value = formatarCpf(e.target.value); }} /></div>
           {role === 'nutricionista' && perfil === 'nutricionista' && <div className="field"><label htmlFor="register-crn">CRN</label><input id="register-crn" name="crn" maxLength="20" placeholder="CRN-3/12345" required /></div>}
           <div className="field"><label htmlFor="register-birth">Data de nascimento</label><input id="register-birth" name="data_nascimento" type="date" lang="pt-BR" required /></div>
           <div className="field"><label htmlFor="register-phone">Telefone</label><input id="register-phone" name="telefone" type="tel" maxLength="14" autoComplete="tel" required /></div>

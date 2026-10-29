@@ -100,6 +100,16 @@ export function formatarData(iso) {
   return new Date(iso).toLocaleDateString('pt-BR');
 }
 
+// Mantém só os dígitos do CPF e formata como 000.000.000-00 enquanto digita.
+export function formatarCpf(valor) {
+  const digitos = valor.replace(/\D/g, '').slice(0, 11);
+  let cpf = digitos.slice(0, 3);
+  if (digitos.length > 3) cpf += '.' + digitos.slice(3, 6);
+  if (digitos.length > 6) cpf += '.' + digitos.slice(6, 9);
+  if (digitos.length > 9) cpf += '-' + digitos.slice(9, 11);
+  return cpf;
+}
+
 export function iniciais(nome = '') {
   return nome.split(' ').filter(Boolean).slice(0, 2).map((parte) => parte[0].toUpperCase()).join('') || '•';
 }

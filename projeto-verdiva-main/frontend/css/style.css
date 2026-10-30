@@ -50,7 +50,7 @@
   .brand{display:flex;align-items:center;gap:12px;}
   .brand-mark{width:34px;height:34px;flex:none;}
   .brand-name{font-family:var(--font-display);font-size:22px;color:#fff;}
-  .login-hero-title{font-size:40px;line-height:1.18;color:#fff;max-width:420px;margin-top:auto;}
+  .login-hero-title{font-size:32px;line-height:1.18;color:#fff;max-width:420px;margin-top:auto;}
   .login-hero-sub{color:var(--sage-light);opacity:.85;margin-top:18px;max-width:380px;line-height:1.6;font-size:15px;}
   .login-hero-foot{font-size:13px;color:var(--sage);opacity:.75;margin-top:48px;}
 

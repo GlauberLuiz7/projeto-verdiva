@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { buscarNutricionistaPorCrn } from './api.js';
+import { useAuth } from './context.jsx';
 
 /**
  * Campo "informe o CRN do seu nutricionista". Fica dentro de outros formulários, por isso
@@ -65,6 +66,30 @@ export function Brand() {
       </svg>
       <span className="brand-name">Verdiva</span>
     </div>
+  );
+}
+
+/** Botão "Sair" que pede confirmação antes de encerrar a sessão. */
+export function BotaoSair({ className = 'logout' }) {
+  const { onLogout } = useAuth();
+  const dialogo = useRef(null);
+  const fechar = () => dialogo.current.close();
+
+  return (
+    <>
+      <button className={className} type="button" onClick={() => dialogo.current.showModal()}>Sair</button>
+      {/* Clique fora da caixa (no fundo escurecido) também cancela. */}
+      <dialog ref={dialogo} className="confirm-dialog" aria-labelledby="confirmar-sair" onClick={(event) => { if (event.target === event.currentTarget) fechar(); }}>
+        <div className="confirm-box">
+          <h3 id="confirmar-sair">Deseja sair?</h3>
+          <p>Você precisará entrar novamente para acessar sua conta.</p>
+          <div className="confirm-actions">
+            <button className="btn btn-outline" type="button" onClick={fechar} autoFocus>Cancelar</button>
+            <button className="btn btn-primary btn-inline" type="button" onClick={() => { fechar(); onLogout(); }}>Sair</button>
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }
 

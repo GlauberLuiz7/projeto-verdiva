@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { apagarRefeicao, listarNutricionistas, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
-import { Brand, BuscaCrn, EmptyState, ErrorMessage, Loading } from '../components.jsx';
+import { BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, Loading } from '../components.jsx';
 import { Link, useAuth } from '../context.jsx';
 import { useCarregar } from '../hooks.js';
 import { DiarioView, NovaRefeicao } from './Diario.jsx';
 import { PlanoVisualizacao } from './Planos.jsx';
 
 function ClientHeader({ current }) {
-  const { user, onLogout } = useAuth();
+  const { user } = useAuth();
   const links = [
     ['/cliente', 'Painel'],
     ['/cliente/plano', 'Meu plano'],
@@ -23,7 +23,7 @@ function ClientHeader({ current }) {
       </nav>
       <div className="client-account">
         <span className="client-account-name">{user?.nome || 'Cliente'}</span>
-        <button className="logout client-logout" type="button" onClick={onLogout}>Sair</button>
+        <BotaoSair className="logout client-logout" />
       </div>
     </header>
   );

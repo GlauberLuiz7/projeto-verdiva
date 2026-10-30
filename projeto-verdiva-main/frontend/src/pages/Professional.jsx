@@ -13,14 +13,14 @@ import {
   solicitarVinculoCliente,
 } from '../api.js';
 import * as calc from '../calculos.js';
-import { EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
+import { BotaoSair, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
 import { DiarioView } from './Diario.jsx';
 import { PlanoTab } from './Planos.jsx';
 
 function ProfessionalSidebar({ current }) {
-  const { user, onLogout } = useAuth();
+  const { user } = useAuth();
   const links = [
     ['/profissional', 'Painel'],
     ['/profissional/clientes', 'Clientes'],
@@ -41,7 +41,7 @@ function ProfessionalSidebar({ current }) {
       <div className="sidebar-foot">
         <div className="avatar" aria-hidden="true">{iniciais(user?.nome) || 'N'}</div>
         <div className="who">{user?.nome || 'Profissional'}<div className="role">{user?.tipo_profissional === 'estudante' ? 'Estudante de nutrição' : 'Nutricionista'}</div></div>
-        <button className="logout" type="button" onClick={onLogout}>Sair</button>
+        <BotaoSair />
       </div>
     </aside>
   );

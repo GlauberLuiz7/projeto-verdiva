@@ -2,9 +2,9 @@
  * Diário alimentar: o cliente registra o que comeu (RF10) e o profissional acompanha (RF11).
  * Mostra o dia escolhido, o consumido × planejado (plano ativo) e os últimos 7 dias.
  */
-import { useEffect, useState } from 'react';
-import { registrarRefeicao } from '../api.js';
-import { calcularItem, formatar, itemDeAlimento, itemParaApi, LinhaItem, MacroResumo, SeletorAlimento, somar } from '../alimentos.jsx';
+import { useEffect, useRef, useState } from 'react';
+import { obterMeuPlano, registrarRefeicao } from '../api.js';
+import { calcularItem, formatar, itemDeAlimento, itemDeRegistro, itemParaApi, LinhaItem, MacroResumo, SeletorAlimento, somar } from '../alimentos.jsx';
 import { EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { useCarregar } from '../hooks.js';
 import { NOMES_REFEICOES } from './Planos.jsx';
@@ -128,7 +128,12 @@ export function DiarioView({ carregar, onApagar, foco, vazio }) {
   );
 }
 
-/** Formulário do cliente para registrar uma refeição feita. */
+const normalizarNome = (nome) => nome.trim().toLocaleLowerCase('pt-BR');
+
+/**
+ * Formulário do cliente para registrar uma refeição feita. Ao escolher uma refeição do plano
+ * ativo (ex.: "Almoço"), já traz os alimentos dela; o cliente só ajusta o que comeu de fato.
+ */
 export function NovaRefeicao({ onRegistrada }) {
   const [nome, setNome] = useState('');
   const [momento, setMomento] = useState(agoraLocal());
@@ -137,11 +142,37 @@ export function NovaRefeicao({ onRegistrada }) {
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [salvou, setSalvou] = useState(false);
+  const [doPlano, setDoPlano] = useState(null); // nome da refeição do plano que preencheu os itens
+  const [incluiuOutros, setIncluiuOutros] = useState(false); // cliente adicionou alimentos por conta própria
+  const [carregandoPlano, setCarregandoPlano] = useState(false);
+  const ultimaCarga = useRef(0);
+  // Sem plano ativo (ou se a busca falhar) o formulário segue manual, como antes.
+  const { dados: plano } = useCarregar(() => obterMeuPlano().catch(() => null));
+  const refeicoesPlano = plano?.refeicoes?.filter((r) => r.itens.length > 0) ?? [];
+  const nomesSugeridos = [...new Set([...refeicoesPlano.map((r) => r.nome), ...NOMES_REFEICOES])];
+
+  async function alterarNome(novoNome) {
+    setNome(novoNome);
+    const carga = (ultimaCarga.current += 1); // descarta uma carga anterior ainda em andamento
+    setCarregandoPlano(false);
+    const refeicao = refeicoesPlano.find((r) => normalizarNome(r.nome) === normalizarNome(novoNome));
+    // Só preenche se a lista estiver vazia ou tiver vindo só do plano: não apaga o que o cliente montou.
+    if (!refeicao || refeicao.nome === doPlano || (itens.length > 0 && (!doPlano || incluiuOutros))) return;
+    setCarregandoPlano(true);
+    const novosItens = await Promise.all(refeicao.itens.map((item) => itemDeRegistro(item, { orientacao: '' })));
+    if (carga !== ultimaCarga.current) return; // o cliente mudou de refeição no meio do caminho
+    setItens(novosItens);
+    setDoPlano(refeicao.nome);
+    setIncluiuOutros(false);
+    setSalvou(false);
+    setCarregandoPlano(false);
+  }
 
   async function adicionar(alimento) {
     setSalvou(false);
     const item = await itemDeAlimento(alimento, { observacoes: '' });
     setItens((lista) => [...lista, item]);
+    setIncluiuOutros(true);
   }
 
   async function enviar(event) {
@@ -160,6 +191,8 @@ export function NovaRefeicao({ onRegistrada }) {
       setItens([]);
       setObservacoes('');
       setNome('');
+      setDoPlano(null);
+      setIncluiuOutros(false);
       setMomento(agoraLocal());
       setSalvou(true);
       onRegistrada(momento.slice(0, 10));
@@ -178,11 +211,17 @@ export function NovaRefeicao({ onRegistrada }) {
       <div className="form-grid">
         <div className="field">
           <label htmlFor="refeicao-nome">Refeição</label>
-          <input id="refeicao-nome" list="nomes-refeicoes-cliente" maxLength="50" placeholder="Ex.: Almoço" value={nome} onChange={(event) => setNome(event.target.value)} required />
-          <datalist id="nomes-refeicoes-cliente">{NOMES_REFEICOES.map((n) => <option key={n} value={n} />)}</datalist>
+          <input id="refeicao-nome" list="nomes-refeicoes-cliente" maxLength="50" placeholder="Ex.: Almoço" value={nome} onChange={(event) => alterarNome(event.target.value)} required />
+          <datalist id="nomes-refeicoes-cliente">{nomesSugeridos.map((n) => <option key={n} value={n} />)}</datalist>
         </div>
         <div className="field"><label htmlFor="refeicao-quando">Quando</label><input id="refeicao-quando" type="datetime-local" max={agoraLocal()} value={momento} onChange={(event) => setMomento(event.target.value)} required /></div>
       </div>
+      {carregandoPlano && <Loading>Carregando os alimentos do seu plano…</Loading>}
+      {!carregandoPlano && doPlano && itens.length > 0 && (
+        <p className="notice" role="status">
+          Estes são os alimentos do seu plano para <strong>{doPlano}</strong>. Ajuste as quantidades ao que você comeu de fato, remova o que não comeu e adicione o que mais entrou na refeição.
+        </p>
+      )}
       <div style={{ marginTop: 6 }}>
         {itens.map((item) => (
           <LinhaItem

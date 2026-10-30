@@ -129,6 +129,7 @@ export function DiarioView({ carregar, onApagar, foco, vazio }) {
 }
 
 const normalizarNome = (nome) => nome.trim().toLocaleLowerCase('pt-BR');
+const OUTRA_REFEICAO = '__outra__';
 
 /**
  * Formulário do cliente para registrar uma refeição feita. Ao escolher uma refeição do plano
@@ -136,6 +137,7 @@ const normalizarNome = (nome) => nome.trim().toLocaleLowerCase('pt-BR');
  */
 export function NovaRefeicao({ onRegistrada }) {
   const [nome, setNome] = useState('');
+  const [nomeLivre, setNomeLivre] = useState(false); // escolheu "Outra" e digita o nome
   const [momento, setMomento] = useState(agoraLocal());
   const [observacoes, setObservacoes] = useState('');
   const [itens, setItens] = useState([]);
@@ -149,7 +151,12 @@ export function NovaRefeicao({ onRegistrada }) {
   // Sem plano ativo (ou se a busca falhar) o formulário segue manual, como antes.
   const { dados: plano } = useCarregar(() => obterMeuPlano().catch(() => null));
   const refeicoesPlano = plano?.refeicoes?.filter((r) => r.itens.length > 0) ?? [];
-  const nomesSugeridos = [...new Set([...refeicoesPlano.map((r) => r.nome), ...NOMES_REFEICOES])];
+  const outrasRefeicoes = NOMES_REFEICOES.filter((n) => !refeicoesPlano.some((r) => normalizarNome(r.nome) === normalizarNome(n)));
+
+  function escolherRefeicao(valor) {
+    setNomeLivre(valor === OUTRA_REFEICAO);
+    alterarNome(valor === OUTRA_REFEICAO ? '' : valor);
+  }
 
   async function alterarNome(novoNome) {
     setNome(novoNome);
@@ -167,6 +174,12 @@ export function NovaRefeicao({ onRegistrada }) {
     setSalvou(false);
     setCarregandoPlano(false);
   }
+
+  // Refeição escolhida antes de o plano terminar de carregar: preenche assim que ele chegar.
+  useEffect(() => {
+    if (plano && nome) alterarNome(nome);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plano]);
 
   async function adicionar(alimento) {
     setSalvou(false);
@@ -191,6 +204,7 @@ export function NovaRefeicao({ onRegistrada }) {
       setItens([]);
       setObservacoes('');
       setNome('');
+      setNomeLivre(false);
       setDoPlano(null);
       setIncluiuOutros(false);
       setMomento(agoraLocal());
@@ -211,8 +225,21 @@ export function NovaRefeicao({ onRegistrada }) {
       <div className="form-grid">
         <div className="field">
           <label htmlFor="refeicao-nome">Refeição</label>
-          <input id="refeicao-nome" list="nomes-refeicoes-cliente" maxLength="50" placeholder="Ex.: Almoço" value={nome} onChange={(event) => alterarNome(event.target.value)} required />
-          <datalist id="nomes-refeicoes-cliente">{nomesSugeridos.map((n) => <option key={n} value={n} />)}</datalist>
+          <select id="refeicao-nome" value={nomeLivre ? OUTRA_REFEICAO : nome} onChange={(event) => escolherRefeicao(event.target.value)} required>
+            <option value="" disabled>Selecione a refeição</option>
+            {refeicoesPlano.length > 0 && (
+              <optgroup label="Do seu plano alimentar">
+                {refeicoesPlano.map((r) => <option key={r.nome} value={r.nome}>{r.nome}{r.horario && ` · ${r.horario}`}</option>)}
+              </optgroup>
+            )}
+            <optgroup label={refeicoesPlano.length > 0 ? 'Outras refeições' : 'Refeições'}>
+              {outrasRefeicoes.map((n) => <option key={n} value={n}>{n}</option>)}
+              <option value={OUTRA_REFEICAO}>Outra (digitar o nome)</option>
+            </optgroup>
+          </select>
+          {nomeLivre && (
+            <input id="refeicao-nome-livre" aria-label="Nome da refeição" style={{ marginTop: 8 }} maxLength="50" placeholder="Ex.: Pré-treino" value={nome} onChange={(event) => alterarNome(event.target.value)} required autoFocus />
+          )}
         </div>
         <div className="field"><label htmlFor="refeicao-quando">Quando</label><input id="refeicao-quando" type="datetime-local" max={agoraLocal()} value={momento} onChange={(event) => setMomento(event.target.value)} required /></div>
       </div>

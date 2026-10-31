@@ -4,7 +4,7 @@ Flask 3 + SQLAlchemy + JWT, conectado a um MySQL 8 **já criado por scripts SQL*
 
 ## 1. Banco de dados
 
-`sql/verdiva.sql` é o banco da Verdiva (26 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
+`sql/verdiva.sql` é o banco da Verdiva (27 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
 
 **Atenção: ele tem `DROP TABLE`, então importar apaga os dados das tabelas** (cadastros de teste, por exemplo). Exporte antes o que quiser guardar.
 

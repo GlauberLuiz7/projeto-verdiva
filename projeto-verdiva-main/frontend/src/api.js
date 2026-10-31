@@ -90,6 +90,30 @@ export async function signOut() {
   }
 }
 
+/* ---------- dados da própria conta (cliente ou profissional) ---------- */
+
+export function obterMinhaConta() {
+  return request('/conta', { authenticated: true });
+}
+
+/** Envia só os campos editáveis; para trocar o e-mail, inclua senha_atual. */
+export function salvarMinhaConta(dados) {
+  return request('/conta', { method: 'PATCH', body: dados, authenticated: true });
+}
+
+/** Foto do avatar como data URL ("data:image/jpeg;base64,...") ou null. */
+export async function obterMinhaFoto() {
+  return (await request('/conta/foto', { authenticated: true })).foto;
+}
+
+export async function salvarMinhaFoto(dataUrl) {
+  return (await request('/conta/foto', { method: 'PUT', body: { imagem: dataUrl }, authenticated: true })).foto;
+}
+
+export function removerMinhaFoto() {
+  return request('/conta/foto', { method: 'DELETE', authenticated: true });
+}
+
 /* ---------- recuperação de senha ---------- */
 
 export function pedirCodigoRecuperacao({ email, tipoUsuario }) {

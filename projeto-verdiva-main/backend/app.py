@@ -9,6 +9,7 @@ from extensions import db, jwt, mail
 from routes.alimentos import alimentos_bp
 from routes.autenticacao import auth_bp
 from routes.cliente_conta import cliente_bp
+from routes.conta import conta_bp
 from routes.nutricionistas import nutricionistas_bp
 from routes.planos import planos_bp
 from routes.profissional import profissional_bp
@@ -43,6 +44,7 @@ def create_app(config_class=Config):
     app.register_blueprint(senha_bp)
     app.register_blueprint(nutricionistas_bp)
     app.register_blueprint(cliente_bp)
+    app.register_blueprint(conta_bp)
     app.register_blueprint(profissional_bp)
     app.register_blueprint(vinculo_bp)
     app.register_blueprint(alimentos_bp)

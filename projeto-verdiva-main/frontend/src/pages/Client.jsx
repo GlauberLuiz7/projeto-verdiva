@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { apagarRefeicao, listarNutricionistas, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
-import { BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, Loading } from '../components.jsx';
+import { Avatar, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, Loading } from '../components.jsx';
 import { Link, useAuth } from '../context.jsx';
 import { useCarregar } from '../hooks.js';
 import { DiarioView, NovaRefeicao } from './Diario.jsx';
 import { PlanoVisualizacao } from './Planos.jsx';
 
 function ClientHeader({ current }) {
-  const { user } = useAuth();
+  const { user, foto } = useAuth();
   const links = [
     ['/cliente', 'Painel'],
     ['/cliente/plano', 'Meu plano'],
@@ -22,14 +22,17 @@ function ClientHeader({ current }) {
         {links.map(([to, label]) => <Link key={to} className={current === to ? 'active' : ''} to={to}>{label}</Link>)}
       </nav>
       <div className="client-account">
-        <span className="client-account-name">{user?.nome || 'Cliente'}</span>
+        <Link className={`account-link${current === '/cliente/conta' ? ' active' : ''}`} to="/cliente/conta" title="Meus dados">
+          <Avatar foto={foto} />
+          <span className="client-account-name">{user?.nome || 'Cliente'}</span>
+        </Link>
         <BotaoSair className="logout client-logout" />
       </div>
     </header>
   );
 }
 
-function ClientLayout({ current, children }) {
+export function ClientLayout({ current, children }) {
   return (
     <div className="screen active">
       <div className="client-shell">

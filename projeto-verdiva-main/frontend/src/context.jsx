@@ -6,6 +6,8 @@ export const AuthContext = createContext({
   onLogout: () => {},
   onAuthenticated: () => {},
   refreshUser: async () => {},
+  foto: null,
+  setFoto: () => {},
 });
 
 export function useNavigation() {

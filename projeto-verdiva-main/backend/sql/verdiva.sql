@@ -16,6 +16,7 @@
 --   * tabela medida_caseira (ex.: 1 colher de sopa = 25 g) e id_medida_caseira nos itens de plano e refeicao
 --   * alimento.id_nutricionista e alimento.referencia (alimento cadastrado por profissional);
 --     alimento unico por (id_fonte, codigo_fonte). Dados da TACO: scripts/importar_taco.py
+--   * tabela foto_perfil (foto do avatar de cliente e nutricionista, JPEG pequeno)
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -411,6 +412,31 @@ CREATE TABLE `fonte_alimento` (
 LOCK TABLES `fonte_alimento` WRITE;
 /*!40000 ALTER TABLE `fonte_alimento` DISABLE KEYS */;
 /*!40000 ALTER TABLE `fonte_alimento` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `foto_perfil`
+--
+
+DROP TABLE IF EXISTS `foto_perfil`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `foto_perfil` (
+  `tipo_usuario` enum('cliente','nutricionista') NOT NULL,
+  `id_usuario` int NOT NULL,
+  `imagem` mediumblob NOT NULL,
+  `atualizado_em` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`tipo_usuario`,`id_usuario`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `foto_perfil`
+--
+
+LOCK TABLES `foto_perfil` WRITE;
+/*!40000 ALTER TABLE `foto_perfil` DISABLE KEYS */;
+/*!40000 ALTER TABLE `foto_perfil` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

@@ -5,6 +5,7 @@ from models.anamnese import CAMPOS_ANAMNESE, AnamneseNutricional
 from models.avaliacao import LIMITES_AVALIACAO, LIMITES_MEDIDA, AvaliacaoNutricional, MedidaCorporal
 from models.cliente import Cliente
 from models.consentimento import Consentimento
+from models.foto_perfil import FotoPerfil
 from models.nutricionista import Nutricionista
 from models.plano import STATUS_PLANO, HistoricoPlanoAlimentar, ItemPlanoAlimentar, PlanoAlimentar
 from models.recuperacao_senha import CodigoRecuperacaoSenha
@@ -22,6 +23,7 @@ __all__ = [
     "CodigoVinculoCliente",
     "Consentimento",
     "FonteAlimento",
+    "FotoPerfil",
     "HistoricoAlimentar",
     "HistoricoPlanoAlimentar",
     "ItemPlanoAlimentar",

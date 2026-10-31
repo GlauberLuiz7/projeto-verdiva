@@ -824,3 +824,109 @@ def test_cliente_registra_refeicao_e_profissional_acompanha(taco):
     assert apagado.status_code == 200 and apagado.json["refeicoes"] == []
     _, headers_outro = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
     assert taco.get(f"/profissional/clientes/{id_cliente}/refeicoes", headers=headers_outro).status_code == 404
+
+
+# ---------------------------------------------------------------- dados da própria conta
+def test_cliente_edita_os_proprios_dados_e_o_nutricionista_ve(client):
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    id_cliente, headers = criar_cliente_logado(client, id_nutricionista=id_nutri)
+
+    conta = client.get("/conta", headers=headers)
+    assert conta.status_code == 200
+    assert conta.json["nome"] == "Ana Silva" and conta.json["sexo"] == "Feminino" and conta.json["cpf"] == CPF_ANA
+
+    resposta = client.patch("/conta", headers=headers, json={
+        "nome": "Ana Souza", "telefone": "11911112222", "data_nascimento": "1999-05-10",
+        "sexo": "Outro", "atividade": "Não", "cpf": CPF_CARLA,
+    })
+    assert resposta.status_code == 200, resposta.json
+    assert resposta.json["nome"] == "Ana Souza" and resposta.json["atividade"] == "Não"
+    assert resposta.json["cpf"] == CPF_ANA  # CPF não muda por aqui
+
+    visto = client.get(f"/profissional/clientes/{id_cliente}", headers=headers_nutri).json
+    assert (visto["nome"], visto["telefone"], visto["sexo"], visto["atividade"]) == ("Ana Souza", "11911112222", "Outro", "Não")
+    assert visto["data_nascimento"] == "1999-05-10"
+    assert client.get("/auth/me", headers=headers).json["nome"] == "Ana Souza"
+
+
+def test_nutricionista_edita_os_proprios_dados_sem_mudar_crn(client):
+    _, headers = criar_nutricionista_logado(client)
+    resposta = client.patch("/conta", headers=headers, json={"nome": "Bruno Costa", "crn": "CRN-9/99999", "tipo_profissional": "estudante"})
+    assert resposta.status_code == 200, resposta.json
+    assert resposta.json["nome"] == "Bruno Costa"
+    assert resposta.json["crn"] == "CRN-3/12345" and resposta.json["tipo_profissional"] == "nutricionista"
+
+
+def test_editar_conta_valida_os_campos(client):
+    _, headers = criar_cliente_logado(client)
+    assert client.patch("/conta", headers=headers, json={"nome": "  "}).status_code == 400
+    assert client.patch("/conta", headers=headers, json={"data_nascimento": "2999-01-01"}).status_code == 400
+    assert client.patch("/conta", headers=headers, json={"telefone": "1" * 15}).status_code == 400
+    assert client.patch("/conta", json={"nome": "Sem token"}).status_code == 401
+    assert client.get("/conta", headers=headers).json["nome"] == "Ana Silva"
+
+
+def test_trocar_email_exige_senha_atual_e_email_livre(client):
+    _, headers = criar_cliente_logado(client)
+    criar_cliente_logado(client, cpf=CPF_CARLA, email="carla@example.com")
+
+    assert client.patch("/conta", headers=headers, json={"email": "nova@example.com"}).status_code == 400
+    assert client.patch("/conta", headers=headers, json={"email": "nova@example.com", "senha_atual": "errada"}).status_code == 403
+    ocupado = client.patch("/conta", headers=headers, json={"email": "carla@example.com", "senha_atual": "uma-senha-segura"})
+    assert ocupado.status_code == 409
+    # Mesmo e-mail (só com maiúsculas) não conta como troca e não pede senha.
+    assert client.patch("/conta", headers=headers, json={"email": "ANA@example.com"}).status_code == 200
+
+    trocado = client.patch("/conta", headers=headers, json={"email": "Nova@Example.com", "senha_atual": "uma-senha-segura"})
+    assert trocado.status_code == 200 and trocado.json["email"] == "nova@example.com"
+    entrar(client, "nova@example.com", "uma-senha-segura", "cliente")
+
+
+def test_foto_do_avatar_salvar_trocar_e_remover(client):
+    import base64
+
+    _, headers_cliente = criar_cliente_logado(client)
+    _, headers_nutri = criar_nutricionista_logado(client)
+    jpeg = b"\xff\xd8\xff\xe0" + b"0" * 2000 + b"\xff\xd9"
+    data_url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
+
+    assert client.get("/conta/foto", headers=headers_cliente).json == {"foto": None}
+    salvo = client.put("/conta/foto", headers=headers_cliente, json={"imagem": data_url})
+    assert salvo.status_code == 200 and salvo.json["foto"] == data_url
+    assert client.get("/conta/foto", headers=headers_cliente).json["foto"] == data_url
+    # Cada conta tem a sua: o nutricionista continua sem foto.
+    assert client.get("/conta/foto", headers=headers_nutri).json["foto"] is None
+
+    outra = "data:image/jpeg;base64," + base64.b64encode(jpeg + b"x").decode()
+    assert client.put("/conta/foto", headers=headers_cliente, json={"imagem": outra}).status_code == 200
+    assert client.get("/conta/foto", headers=headers_cliente).json["foto"] == outra
+
+    assert client.delete("/conta/foto", headers=headers_cliente).json == {"foto": None}
+    assert client.get("/conta/foto", headers=headers_cliente).json["foto"] is None
+    assert client.put("/conta/foto", json={"imagem": data_url}).status_code == 401
+
+
+def test_foto_do_avatar_recusa_arquivos_invalidos(client):
+    import base64
+
+    _, headers = criar_cliente_logado(client)
+    png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 100).decode()
+    falso = "data:image/jpeg;base64," + base64.b64encode(b"<script>alert(1)</script>").decode()
+    grande = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"0" * (301 * 1024)).decode()
+    for imagem in (png, falso, grande, "data:image/jpeg;base64,@@@", "", None, 123):
+        assert client.put("/conta/foto", headers=headers, json={"imagem": imagem}).status_code == 400
+    assert client.get("/conta/foto", headers=headers).json["foto"] is None
+
+
+def test_sem_tabela_de_foto_so_a_foto_falha(client):
+    """Antes de criar foto_perfil no banco, login e "Meus dados" continuam funcionando."""
+    from sqlalchemy import text
+
+    db.session.execute(text("DROP TABLE foto_perfil"))
+    db.session.commit()
+    dados = cliente_json()
+    cadastrar(client, "cliente", dados)
+    headers = entrar(client, dados["email"], dados["senha"], "cliente")
+    assert client.get("/auth/me", headers=headers).status_code == 200
+    assert client.patch("/conta", headers=headers, json={"nome": "Ana Souza"}).status_code == 200
+    assert client.get("/conta/foto", headers=headers).status_code == 503

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { clearAccessToken, getAccessToken, getCurrentUser, setUnauthorizedHandler, signOut } from './api.js';
+import { clearAccessToken, getAccessToken, getCurrentUser, obterMinhaFoto, setUnauthorizedHandler, signOut } from './api.js';
 import { EmptyState } from './components.jsx';
 import { AuthContext, Link, NavigationContext } from './context.jsx';
 import { Login, PasswordRecovery, Registration } from './pages/Auth.jsx';
@@ -14,6 +14,7 @@ import {
 } from './pages/Professional.jsx';
 import { ProfessionalFoods } from './pages/Alimentos.jsx';
 import { ProfessionalPlans } from './pages/Planos.jsx';
+import { ClientAccount, ProfessionalAccount } from './pages/Conta.jsx';
 
 function NotFound() {
   return (
@@ -49,6 +50,19 @@ export default function App() {
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
   const [user, setUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(() => Boolean(getAccessToken()));
+  const [foto, setFoto] = useState(null);
+
+  // Foto do avatar: carregada à parte. Se falhar (ex.: tabela ainda não criada), fica o ícone.
+  const usuarioChave = user ? `${user.tipo_usuario}:${user.id}` : '';
+  useEffect(() => {
+    setFoto(null);
+    if (!usuarioChave) return undefined;
+    let active = true;
+    obterMinhaFoto()
+      .then((dataUrl) => { if (active) setFoto(dataUrl); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [usuarioChave]);
 
   useEffect(() => {
     const handlePopState = () => setPath(normalizePath(window.location.pathname));
@@ -169,8 +183,14 @@ export default function App() {
       case '/profissional/planos':
         page = <ProfessionalPlans current={path} />;
         break;
+      case '/profissional/conta':
+        page = <ProfessionalAccount current={path} />;
+        break;
       case '/cliente':
         page = <ClientDashboard current={path} />;
+        break;
+      case '/cliente/conta':
+        page = <ClientAccount current={path} />;
         break;
       case '/cliente/plano':
         page = <ClientPlan current={path} />;
@@ -187,7 +207,7 @@ export default function App() {
   }
 
   return (
-    <AuthContext.Provider value={{ user, onLogout: handleLogout, onAuthenticated: handleAuthenticated, refreshUser }}>
+    <AuthContext.Provider value={{ user, onLogout: handleLogout, onAuthenticated: handleAuthenticated, refreshUser, foto, setFoto }}>
       <NavigationContext.Provider value={navigate}>{page}</NavigationContext.Provider>
     </AuthContext.Provider>
   );

@@ -69,6 +69,25 @@ export function Brand() {
   );
 }
 
+/** Avatar: a foto do usuário, ou o ícone (silhueta) enquanto não houver foto. */
+export function Avatar({ className = '', foto = null }) {
+  if (foto) {
+    return (
+      <span className={`avatar avatar-foto ${className}`.trim()} aria-hidden="true">
+        <img src={foto} alt="" />
+      </span>
+    );
+  }
+  return (
+    <span className={`avatar avatar-icon ${className}`.trim()} aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="currentColor">
+        <circle cx="12" cy="8.5" r="4" />
+        <path d="M4 20.5c0-4.1 3.6-6.5 8-6.5s8 2.4 8 6.5c0 .3-.2.5-.5.5h-15a.5.5 0 0 1-.5-.5Z" />
+      </svg>
+    </span>
+  );
+}
+
 /** Botão "Sair" que pede confirmação antes de encerrar a sessão. */
 export function BotaoSair({ className = 'logout' }) {
   const { onLogout } = useAuth();

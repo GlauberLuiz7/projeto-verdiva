@@ -13,14 +13,14 @@ import {
   solicitarVinculoCliente,
 } from '../api.js';
 import * as calc from '../calculos.js';
-import { BotaoSair, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
+import { Avatar, BotaoSair, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
 import { DiarioView } from './Diario.jsx';
 import { PlanoTab } from './Planos.jsx';
 
 function ProfessionalSidebar({ current }) {
-  const { user } = useAuth();
+  const { user, foto } = useAuth();
   const links = [
     ['/profissional', 'Painel'],
     ['/profissional/clientes', 'Clientes'],
@@ -39,8 +39,10 @@ function ProfessionalSidebar({ current }) {
         <li><a href="https://www.tbca.net.br/" target="_blank" rel="noreferrer">Consultar TBCA (site externo)</a></li>
       </ul>
       <div className="sidebar-foot">
-        <div className="avatar" aria-hidden="true">{iniciais(user?.nome) || 'N'}</div>
-        <div className="who">{user?.nome || 'Profissional'}<div className="role">{user?.tipo_profissional === 'estudante' ? 'Estudante de nutrição' : 'Nutricionista'}</div></div>
+        <Link className={`account-link${current === '/profissional/conta' ? ' active' : ''}`} to="/profissional/conta" title="Meus dados">
+          <Avatar foto={foto} />
+          <div className="who">{user?.nome || 'Profissional'}<div className="role">{user?.tipo_profissional === 'estudante' ? 'Estudante de nutrição' : 'Nutricionista'}</div></div>
+        </Link>
         <BotaoSair />
       </div>
     </aside>

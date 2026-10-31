@@ -168,6 +168,12 @@ export async function listarClientes(busca = '') {
   return (await request(`/profissional/clientes${consulta}`, { authenticated: true })).clientes;
 }
 
+/** Fotos de avatar dos clientes do profissional: { "<id>": dataUrl }. Cliente sem foto não vem. */
+export async function obterFotosClientes(ids) {
+  if (!ids.length) return {};
+  return (await request(`/profissional/clientes/fotos?ids=${ids.join(',')}`, { authenticated: true })).fotos;
+}
+
 export function obterCliente(id) {
   return request(`/profissional/clientes/${id}`, { authenticated: true });
 }

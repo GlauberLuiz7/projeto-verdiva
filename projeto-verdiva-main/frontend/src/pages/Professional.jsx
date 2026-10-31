@@ -7,6 +7,7 @@ import {
   listarClientes,
   obterCliente,
   obterDiarioDoCliente,
+  obterFotosClientes,
   obterResumo,
   salvarAnamnese,
   salvarAvaliacao,
@@ -18,6 +19,28 @@ import { Link, useAuth, useNavigation } from '../context.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
 import { DiarioView } from './Diario.jsx';
 import { PlanoTab } from './Planos.jsx';
+
+/** Fotos dos clientes listados ({ id: dataUrl }). Se a busca falhar, ficam as iniciais. */
+function useFotosClientes(ids) {
+  const chave = ids.join(',');
+  const [fotos, setFotos] = useState({});
+  useEffect(() => {
+    let ativo = true;
+    obterFotosClientes(chave ? chave.split(',') : [])
+      .then((resultado) => { if (ativo) setFotos(resultado); })
+      .catch(() => { if (ativo) setFotos({}); });
+    return () => { ativo = false; };
+  }, [chave]);
+  return fotos;
+}
+
+function ClienteAvatar({ nome, foto }) {
+  return (
+    <span className={`mini-avatar${foto ? ' mini-avatar-foto' : ''}`} aria-hidden="true">
+      {foto ? <img src={foto} alt="" /> : iniciais(nome)}
+    </span>
+  );
+}
 
 function ProfessionalSidebar({ current }) {
   const { user, foto } = useAuth();
@@ -61,6 +84,7 @@ export function ProfessionalLayout({ current, children }) {
 }
 
 function ClientTable({ clientes }) {
+  const fotos = useFotosClientes(clientes.map((cliente) => cliente.id));
   return (
     <div className="table-scroll">
     <table>
@@ -73,7 +97,7 @@ function ClientTable({ clientes }) {
             <td style={{ color: 'var(--text-muted)', fontVariantNumeric: 'tabular-nums' }}>{cliente.codigo}</td>
             <td>
               <div className="name-cell">
-                <span className="mini-avatar" aria-hidden="true">{iniciais(cliente.nome)}</span>
+                <ClienteAvatar nome={cliente.nome} foto={fotos[cliente.id]} />
                 <Link className="name-link" to={`/profissional/clientes/${cliente.id}`}>{cliente.nome}</Link>
               </div>
             </td>
@@ -813,6 +837,7 @@ const ABA_POR_ENDERECO = { plano: 'Plano alimentar', refeicoes: 'Refeições', a
 
 export function ProfessionalClientProfile({ id, current }) {
   const { carregando, erro, status, dados: cliente } = useCarregar(() => obterCliente(id), [id]);
+  const fotos = useFotosClientes(cliente ? [cliente.id] : []);
   const [aba, setAba] = useState(() => ABA_POR_ENDERECO[new URLSearchParams(window.location.search).get('aba')] || 'Anamnese');
   const [recemCadastrado] = useState(() => new URLSearchParams(window.location.search).has('novo'));
   const [recemVinculado] = useState(() => new URLSearchParams(window.location.search).has('vinculado'));
@@ -838,7 +863,7 @@ export function ProfessionalClientProfile({ id, current }) {
     <ProfessionalLayout current={current}>
       {voltar}
       <div className="profile-head">
-        <span className="mini-avatar" aria-hidden="true">{iniciais(cliente.nome)}</span>
+        <ClienteAvatar nome={cliente.nome} foto={fotos[cliente.id]} />
         <div>
           <h1>{cliente.nome}</h1>
           <p className="profile-meta">

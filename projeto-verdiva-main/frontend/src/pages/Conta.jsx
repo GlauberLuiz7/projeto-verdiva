@@ -86,11 +86,13 @@ function formularioDe(conta) {
     data_nascimento: conta.data_nascimento ?? '',
     sexo: conta.sexo ?? '',
     atividade: conta.atividade ?? '',
+    cpf: formatarCpf(conta.cpf ?? ''),
+    crn: conta.crn ?? '',
     senha_atual: '',
   };
 }
 
-/** Formulário "Meus dados": o usuário logado edita os próprios dados (CPF e CRN só aparecem). */
+/** Formulário "Meus dados": o usuário logado edita os próprios dados (o nutricionista também o CRN). */
 function MeusDados() {
   const { refreshUser } = useAuth();
   const { carregando, erro: erroCarga, dados: conta } = useCarregar(obterMinhaConta);
@@ -112,6 +114,8 @@ function MeusDados() {
   if (!form || !salvo) return null;
 
   const ehCliente = salvo.tipo_usuario === 'cliente';
+  // Estudante não tem CRN; o tipo de perfil não muda por aqui.
+  const temCrn = !ehCliente && salvo.tipo_profissional === 'nutricionista';
   const trocandoEmail = form.email.trim().toLowerCase() !== (salvo.email || '').toLowerCase();
   const alterar = (campo) => (event) => {
     setSucesso('');
@@ -131,8 +135,10 @@ function MeusDados() {
       email: form.email,
       telefone: form.telefone,
       data_nascimento: form.data_nascimento,
+      cpf: form.cpf.replace(/D/g, ''),
     };
     if (ehCliente) Object.assign(dados, { sexo: form.sexo, atividade: form.atividade });
+    if (temCrn) dados.crn = form.crn;
     if (trocandoEmail) dados.senha_atual = form.senha_atual;
     try {
       const atualizada = await salvarMinhaConta(dados);
@@ -168,7 +174,7 @@ function MeusDados() {
           <div className="field"><label htmlFor="conta-email">E-mail (usado para entrar)</label><input id="conta-email" type="email" maxLength="255" autoComplete="email" required value={form.email} onChange={alterar('email')} /></div>
           <div className="field"><label htmlFor="conta-telefone">Telefone</label><input id="conta-telefone" type="tel" maxLength="14" autoComplete="tel" required value={form.telefone} onChange={alterar('telefone')} /></div>
           <div className="field"><label htmlFor="conta-nascimento">Data de nascimento</label><input id="conta-nascimento" type="date" lang="pt-BR" required value={form.data_nascimento} onChange={alterar('data_nascimento')} /></div>
-          <div className="field"><label htmlFor="conta-cpf">CPF</label><input id="conta-cpf" value={formatarCpf(salvo.cpf || '')} disabled /></div>
+          <div className="field"><label htmlFor="conta-cpf">CPF</label><input id="conta-cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" title="Informe os 11 dígitos do CPF" maxLength="14" required value={form.cpf} onChange={(event) => { setSucesso(''); setForm((atual) => ({ ...atual, cpf: formatarCpf(event.target.value) })); }} /></div>
           {ehCliente && (
             <>
               <div className="field">
@@ -187,8 +193,8 @@ function MeusDados() {
               </div>
             </>
           )}
-          {!ehCliente && salvo.crn && (
-            <div className="field"><label htmlFor="conta-crn">CRN</label><input id="conta-crn" value={salvo.crn} disabled /></div>
+          {temCrn && (
+            <div className="field"><label htmlFor="conta-crn">CRN</label><input id="conta-crn" placeholder="CRN-3/12345" maxLength="20" required value={form.crn} onChange={alterar('crn')} /></div>
           )}
           {trocandoEmail && (
             <div className="field full">
@@ -197,11 +203,8 @@ function MeusDados() {
             </div>
           )}
         </div>
-        <p className="notice">
-          {ehCliente
-            ? 'O CPF não pode ser alterado por aqui. As mudanças também aparecem para o profissional que acompanha você.'
-            : 'O CPF e o CRN não podem ser alterados por aqui.'}
-        </p>
+        {ehCliente && <p className="notice">As mudanças também aparecem para o profissional que acompanha você.</p>}
+        {temCrn && <p className="notice">Os clientes encontram você pelo CRN informado aqui.</p>}
         <div className="form-actions">
           <button className="btn btn-primary btn-inline" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar alterações'}</button>
           <button className="btn btn-outline btn-inline" type="button" disabled={salvando} onClick={() => { setErro(''); setSucesso(''); setForm(formularioDe(salvo)); }}>Desfazer</button>

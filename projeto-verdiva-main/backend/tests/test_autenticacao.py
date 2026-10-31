@@ -837,11 +837,10 @@ def test_cliente_edita_os_proprios_dados_e_o_nutricionista_ve(client):
 
     resposta = client.patch("/conta", headers=headers, json={
         "nome": "Ana Souza", "telefone": "11911112222", "data_nascimento": "1999-05-10",
-        "sexo": "Outro", "atividade": "Não", "cpf": CPF_CARLA,
+        "sexo": "Outro", "atividade": "Não",
     })
     assert resposta.status_code == 200, resposta.json
     assert resposta.json["nome"] == "Ana Souza" and resposta.json["atividade"] == "Não"
-    assert resposta.json["cpf"] == CPF_ANA  # CPF não muda por aqui
 
     visto = client.get(f"/profissional/clientes/{id_cliente}", headers=headers_nutri).json
     assert (visto["nome"], visto["telefone"], visto["sexo"], visto["atividade"]) == ("Ana Souza", "11911112222", "Outro", "Não")
@@ -849,12 +848,57 @@ def test_cliente_edita_os_proprios_dados_e_o_nutricionista_ve(client):
     assert client.get("/auth/me", headers=headers).json["nome"] == "Ana Souza"
 
 
-def test_nutricionista_edita_os_proprios_dados_sem_mudar_crn(client):
+def test_nutricionista_edita_nome_cpf_e_crn_mas_nao_o_tipo(client):
     _, headers = criar_nutricionista_logado(client)
-    resposta = client.patch("/conta", headers=headers, json={"nome": "Bruno Costa", "crn": "CRN-9/99999", "tipo_profissional": "estudante"})
+    resposta = client.patch("/conta", headers=headers, json={
+        "nome": "Bruno Costa", "crn": "crn9 99999", "cpf": "111.444.777-35", "tipo_profissional": "estudante",
+    })
     assert resposta.status_code == 200, resposta.json
-    assert resposta.json["nome"] == "Bruno Costa"
-    assert resposta.json["crn"] == "CRN-3/12345" and resposta.json["tipo_profissional"] == "nutricionista"
+    assert resposta.json["nome"] == "Bruno Costa" and resposta.json["cpf"] == CPF_CARLA
+    assert resposta.json["crn"] == "CRN-9/99999" and resposta.json["tipo_profissional"] == "nutricionista"
+    # O CRN novo é o que os clientes encontram na busca.
+    assert client.get("/nutricionistas?crn=CRN-9/99999").json["nutricionistas"][0]["nome"] == "Bruno Costa"
+    assert client.patch("/conta", headers=headers, json={"crn": ""}).status_code == 400
+    assert client.patch("/conta", headers=headers, json={"crn": "123"}).status_code == 400
+
+
+def test_cpf_e_crn_validos_e_sem_repetir_outra_conta(client):
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    _, headers_outro = criar_nutricionista_logado(client, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    _, headers_cliente = criar_cliente_logado(client, id_nutricionista=id_nutri)
+    criar_cliente_logado(client, cpf=CPF_CARLA, email="carla@example.com")
+
+    assert client.patch("/conta", headers=headers_cliente, json={"cpf": "12345678900"}).status_code == 400  # dígito errado
+    assert client.patch("/conta", headers=headers_cliente, json={"cpf": "123"}).status_code == 400
+    assert client.patch("/conta", headers=headers_cliente, json={"cpf": CPF_CARLA}).status_code == 409
+    assert client.patch("/conta", headers=headers_outro, json={"crn": "CRN-3/12345"}).status_code == 409
+    assert client.patch("/conta", headers=headers_outro, json={"cpf": CPF_BRUNO}).status_code == 409
+    # Mesmo CPF de um nutricionista é permitido para um cliente (tabelas separadas, como no cadastro).
+    assert client.patch("/conta", headers=headers_cliente, json={"cpf": CPF_DAVI}).status_code == 200
+    assert client.get("/conta", headers=headers_cliente).json["cpf"] == CPF_DAVI
+    # Estudante não tem CRN: o campo é ignorado.
+    _, headers_est = criar_nutricionista_logado(client, cpf="52998224725", email="est@example.com", tipo_profissional="estudante", crn=None)
+    assert client.patch("/conta", headers=headers_est, json={"crn": "CRN-1/11111"}).json["crn"] is None
+
+
+def test_nutricionista_ve_a_foto_so_dos_proprios_clientes(client):
+    import base64
+
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    _, headers_outro = criar_nutricionista_logado(client, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    id_ana, headers_ana = criar_cliente_logado(client, id_nutricionista=id_nutri)
+    id_carla, headers_carla = criar_cliente_logado(client, cpf=CPF_CARLA, email="carla@example.com")
+    foto = "data:image/jpeg;base64," + base64.b64encode(bytes([0xFF, 0xD8, 0xFF]) + b"1" * 500).decode()
+    for headers in (headers_ana, headers_carla, headers_nutri):
+        assert client.put("/conta/foto", headers=headers, json={"imagem": foto}).status_code == 200
+
+    ids = f"{id_ana},{id_carla},{id_nutri},999"
+    fotos = client.get(f"/profissional/clientes/fotos?ids={ids}", headers=headers_nutri).json["fotos"]
+    assert fotos == {str(id_ana): foto}  # Carla não é cliente dele; o id do próprio nutri não é cliente
+    assert client.get(f"/profissional/clientes/fotos?ids={ids}", headers=headers_outro).json["fotos"] == {}
+    assert client.get("/profissional/clientes/fotos?ids=", headers=headers_nutri).json["fotos"] == {}
+    assert client.get("/profissional/clientes/fotos?ids=a,b", headers=headers_nutri).status_code == 400
+    assert client.get(f"/profissional/clientes/fotos?ids={id_ana}", headers=headers_ana).status_code == 403
 
 
 def test_editar_conta_valida_os_campos(client):

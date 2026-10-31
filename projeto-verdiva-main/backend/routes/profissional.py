@@ -20,10 +20,12 @@ from models import (
     AvaliacaoNutricional,
     Cliente,
     Consentimento,
+    FotoPerfil,
     MedidaCorporal,
 )
 from routes.autenticacao import VERSAO_TERMOS, _dados_comuns, _texto
 from routes.comum import erro, json_body, tratar_banco
+from routes.conta import _foto_data_url
 from security import papel_requerido
 from validators import idade_em_anos
 
@@ -196,6 +198,35 @@ def listar_clientes():
             filtro = db.or_(filtro, Cliente.id_cliente == int(busca.lstrip("#")))
         consulta = consulta.filter(filtro)
     return jsonify(clientes=_clientes_com_ultima_avaliacao(consulta.order_by(Cliente.nome).all())), 200
+
+
+@profissional_bp.get("/clientes/fotos")
+@papel_requerido("nutricionista")
+@tratar_banco
+def fotos_dos_clientes():
+    """Fotos de avatar dos clientes informados (?ids=1,2,3), só dos que são deste profissional.
+
+    Devolve {"fotos": {"1": "data:image/jpeg;base64,..."}}; cliente sem foto não aparece.
+    """
+    try:
+        ids = {int(parte) for parte in (request.args.get("ids") or "").split(",") if parte.strip()}
+    except ValueError:
+        return erro("ids deve ser uma lista de números separados por vírgula.", 400)
+    if not ids:
+        return jsonify(fotos={}), 200
+    if len(ids) > 200:
+        return erro("Informe no máximo 200 clientes por vez.", 400)
+    fotos = (
+        db.session.query(FotoPerfil.id_usuario, FotoPerfil.imagem)
+        .join(Cliente, Cliente.id_cliente == FotoPerfil.id_usuario)
+        .filter(
+            FotoPerfil.tipo_usuario == "cliente",
+            FotoPerfil.id_usuario.in_(ids),
+            Cliente.id_nutricionista == g.usuario_id,
+        )
+        .all()
+    )
+    return jsonify(fotos={str(id_cliente): _foto_data_url(imagem) for id_cliente, imagem in fotos}), 200
 
 
 @profissional_bp.get("/clientes/<int:id_cliente>")

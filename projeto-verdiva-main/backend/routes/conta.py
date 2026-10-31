@@ -1,7 +1,8 @@
 """Dados da própria conta: o usuário logado (cliente ou nutricionista) consulta e edita os seus dados.
 
-CPF, CRN e tipo de perfil não são editáveis por aqui. Trocar o e-mail (que é o login)
-exige a senha atual. O painel do nutricionista lê o cliente direto do banco, então
+O CPF (e o CRN, para nutricionista) também pode ser corrigido, sempre validado e sem
+repetir o de outra conta. O tipo de perfil (estudante/nutricionista) não muda por aqui.
+Trocar o e-mail (que é o login) exige a senha atual. O painel do nutricionista lê o cliente direto do banco, então
 o que o cliente altera aqui já aparece para o profissional na próxima consulta.
 
 A foto do avatar chega já recortada pelo navegador (JPEG quadrado e pequeno) e fica na
@@ -19,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from extensions import db
 from models import Cliente, FotoPerfil, Nutricionista
 from routes.autenticacao import EMAIL_RE, _senha_confere, _texto
+from validators import cpf_valido, normalizar_crn
 from routes.comum import erro, json_body, tratar_banco
 from security import papel_requerido
 
@@ -73,8 +75,9 @@ def obter_conta():
 @papel_requerido("cliente", "nutricionista")
 @tratar_banco
 def editar_conta():
-    """Atualiza só os campos enviados. Campos aceitos: nome, telefone, data_nascimento, email
-    e, para cliente, sexo e atividade. Para trocar o e-mail, envie também senha_atual."""
+    """Atualiza só os campos enviados. Campos aceitos: nome, telefone, data_nascimento, email, cpf;
+    para cliente, sexo e atividade; para nutricionista (não estudante), crn.
+    Para trocar o e-mail, envie também senha_atual."""
     modelo, usuario = _usuario_logado()
     if not usuario:
         return erro("Usuário não encontrado.", 404)
@@ -93,6 +96,26 @@ def editar_conta():
                 novos["sexo"] = _texto(data, "sexo", 10)
             if "atividade" in data:
                 novos["atividade"] = _texto(data, "atividade", 3)
+
+        cpf_novo = None
+        if "cpf" in data:
+            # Aceita com ou sem máscara (000.000.000-00); grava só os 11 dígitos.
+            cpf = re.sub(r"[.\-\s]", "", _texto(data, "cpf", 14))
+            if not re.fullmatch(r"\d{11}", cpf):
+                raise ValueError("CPF deve conter 11 dígitos.")
+            if not cpf_valido(cpf):
+                raise ValueError("CPF inválido.")
+            if cpf != usuario.cpf:
+                cpf_novo = cpf
+
+        crn_novo = None
+        if "crn" in data and g.tipo_usuario == "nutricionista" and usuario.tipo_profissional == "nutricionista":
+            crn = data.get("crn")
+            if not isinstance(crn, str) or not crn.strip():
+                raise ValueError("Informe o CRN.")
+            crn = normalizar_crn(crn)
+            if crn != usuario.crn:
+                crn_novo = crn
 
         email_novo = None
         if "email" in data:
@@ -113,6 +136,16 @@ def editar_conta():
         if modelo.query.filter(modelo.email == email_novo).first():
             return erro("Este e-mail já está em uso por outra conta.", 409)
         novos["email"] = email_novo
+
+    if cpf_novo:
+        if modelo.query.filter(modelo.cpf == cpf_novo).first():
+            return erro("Este CPF já está cadastrado em outra conta.", 409)
+        novos["cpf"] = cpf_novo
+
+    if crn_novo:
+        if Nutricionista.query.filter(Nutricionista.crn == crn_novo).first():
+            return erro("Este CRN já está cadastrado em outra conta.", 409)
+        novos["crn"] = crn_novo
 
     if not novos:
         return jsonify(_conta_dict(usuario)), 200

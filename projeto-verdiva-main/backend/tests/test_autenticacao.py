@@ -560,6 +560,27 @@ def test_nova_avaliacao_entra_no_historico_e_respeita_vinculo(client):
     assert client.post(f"/profissional/clientes/{id_cliente}/avaliacoes", json={"peso": 70, "altura": 165}, headers=headers_outro).status_code == 404
 
 
+def test_cliente_ve_a_propria_evolucao(client):
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    id_cliente, headers_cliente = criar_cliente_logado(client)
+    assert client.get("/cliente/avaliacoes", headers=headers_cliente).json["avaliacoes"] == []
+
+    client.patch("/cliente/nutricionista", json={"id_nutricionista": id_nutri}, headers=headers_cliente)
+    for peso in (80, 77.5):
+        dados = {"peso": peso, "altura": 170, "circunferencia_cintura": 90, "observacoes": "Nota do profissional"}
+        assert client.post(f"/profissional/clientes/{id_cliente}/avaliacoes", json=dados, headers=headers_nutri).status_code == 201
+
+    avaliacoes = client.get("/cliente/avaliacoes", headers=headers_cliente).json["avaliacoes"]
+    assert [a["peso"] for a in avaliacoes] == [77.5, 80.0]  # mais recente primeiro
+    assert avaliacoes[0]["imc"] == 26.8 and avaliacoes[0]["circunferencia_cintura"] == 90.0
+    assert all("observacoes" not in a for a in avaliacoes)
+
+    # Só o próprio cliente: outro cliente não vê nada e o profissional usa a rota dele.
+    _, headers_outro = criar_cliente_logado(client, cpf=CPF_DAVI, email="davi@example.com")
+    assert client.get("/cliente/avaliacoes", headers=headers_outro).json["avaliacoes"] == []
+    assert client.get("/cliente/avaliacoes", headers=headers_nutri).status_code == 403
+
+
 def test_lista_mostra_codigo_e_ultima_avaliacao_e_busca_por_codigo(client):
     _, headers = criar_nutricionista_logado(client)
     id_cliente = client.post("/profissional/clientes", json=novo_cliente_json(), headers=headers).json["id"]

@@ -268,6 +268,11 @@ export function mudarStatusPlano(idPlano, status) {
   return request(`/profissional/planos/${idPlano}/status`, { method: 'POST', body: { status }, authenticated: true });
 }
 
+/** Histórico de avaliações corporais do cliente logado, da mais recente para a mais antiga. */
+export async function listarMinhasAvaliacoes() {
+  return (await request('/cliente/avaliacoes', { authenticated: true })).avaliacoes;
+}
+
 export async function obterMeuPlano() {
   return (await request('/cliente/plano', { authenticated: true })).plano;
 }

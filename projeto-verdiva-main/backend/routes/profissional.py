@@ -171,6 +171,18 @@ def _avaliacao_dict(avaliacao, medida):
     return dados
 
 
+def avaliacoes_do_cliente(id_cliente):
+    """Histórico de avaliações do cliente, da mais recente para a mais antiga (usado também pelo próprio cliente)."""
+    avaliacoes = (
+        AvaliacaoNutricional.query.filter_by(id_cliente=id_cliente)
+        .order_by(AvaliacaoNutricional.data_avaliacao.desc(), AvaliacaoNutricional.id_avaliacao.desc())
+        .all()
+    )
+    ids = [a.id_avaliacao for a in avaliacoes]
+    medidas = {m.id_avaliacao: m for m in MedidaCorporal.query.filter(MedidaCorporal.id_avaliacao.in_(ids)).all()} if ids else {}
+    return [_avaliacao_dict(a, medidas.get(a.id_avaliacao)) for a in avaliacoes]
+
+
 @profissional_bp.get("/resumo")
 @papel_requerido("nutricionista")
 @tratar_banco
@@ -325,14 +337,7 @@ def cadastrar_cliente():
 def listar_avaliacoes(id_cliente):
     if not _meu_cliente(id_cliente):
         return erro("Cliente não encontrado.", 404)
-    avaliacoes = (
-        AvaliacaoNutricional.query.filter_by(id_cliente=id_cliente)
-        .order_by(AvaliacaoNutricional.data_avaliacao.desc(), AvaliacaoNutricional.id_avaliacao.desc())
-        .all()
-    )
-    ids = [a.id_avaliacao for a in avaliacoes]
-    medidas = {m.id_avaliacao: m for m in MedidaCorporal.query.filter(MedidaCorporal.id_avaliacao.in_(ids)).all()} if ids else {}
-    return jsonify(avaliacoes=[_avaliacao_dict(a, medidas.get(a.id_avaliacao)) for a in avaliacoes]), 200
+    return jsonify(avaliacoes=avaliacoes_do_cliente(id_cliente)), 200
 
 
 @profissional_bp.post("/clientes/<int:id_cliente>/avaliacoes")

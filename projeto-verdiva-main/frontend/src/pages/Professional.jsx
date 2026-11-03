@@ -658,6 +658,38 @@ export function ProfessionalCalculators({ current }) {
 
 /* ---------- aba de avaliação corporal ---------- */
 
+/** Histórico de avaliações (mais recente primeiro). Usada também na tela "Minha evolução" do cliente. */
+export function TabelaAvaliacoes({ avaliacoes }) {
+  return (
+    <div className="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th><th>Peso (kg)</th><th>Altura (cm)</th><th>IMC</th>
+            <th>Cintura</th><th>Abdômen</th><th>Quadril</th><th>Braço</th><th>% gordura</th><th>Massa magra</th>
+          </tr>
+        </thead>
+        <tbody>
+          {avaliacoes.map((a) => (
+            <tr key={a.id} title={a.observacoes || undefined}>
+              <td>{formatarDataHora(a.data)}</td>
+              <td>{numero(a.peso, 2)}</td>
+              <td>{numero(a.altura, 2)}</td>
+              <td><strong>{numero(a.imc)}</strong></td>
+              <td>{numero(a.circunferencia_cintura)}</td>
+              <td>{numero(a.circunferencia_abdominal)}</td>
+              <td>{numero(a.circunferencia_quadril)}</td>
+              <td>{numero(a.circunferencia_braco)}</td>
+              <td>{numero(a.percentual_gordura)}</td>
+              <td>{numero(a.massa_magra)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function AvaliacaoTab({ idCliente }) {
   const { carregando, erro, dados: historico, recarregar } = useCarregar(() => listarAvaliacoes(idCliente), [idCliente]);
   const [form, setForm] = useState(AVALIACAO_VAZIA);
@@ -698,34 +730,7 @@ function AvaliacaoTab({ idCliente }) {
         </div>
         {historico.length === 0
           ? <EmptyState title="Nenhuma avaliação registrada">Registre a primeira avaliação no formulário abaixo.</EmptyState>
-          : (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Data</th><th>Peso (kg)</th><th>Altura (cm)</th><th>IMC</th>
-                    <th>Cintura</th><th>Abdômen</th><th>Quadril</th><th>Braço</th><th>% gordura</th><th>Massa magra</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {historico.map((a) => (
-                    <tr key={a.id} title={a.observacoes || undefined}>
-                      <td>{formatarDataHora(a.data)}</td>
-                      <td>{numero(a.peso, 2)}</td>
-                      <td>{numero(a.altura, 2)}</td>
-                      <td><strong>{numero(a.imc)}</strong></td>
-                      <td>{numero(a.circunferencia_cintura)}</td>
-                      <td>{numero(a.circunferencia_abdominal)}</td>
-                      <td>{numero(a.circunferencia_quadril)}</td>
-                      <td>{numero(a.circunferencia_braco)}</td>
-                      <td>{numero(a.percentual_gordura)}</td>
-                      <td>{numero(a.massa_magra)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          : <TabelaAvaliacoes avaliacoes={historico} />}
       </section>
       <section className="panel" style={{ marginTop: 20 }}>
         <div className="panel-head"><h3>Nova avaliação</h3></div>

@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { apagarRefeicao, listarNutricionistas, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
-import { Avatar, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, Loading } from '../components.jsx';
+import { apagarRefeicao, listarMinhasAvaliacoes, listarNutricionistas, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
+import { Avatar, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { Link, useAuth } from '../context.jsx';
 import { useCarregar } from '../hooks.js';
 import { DiarioView, NovaRefeicao } from './Diario.jsx';
 import { PlanoVisualizacao } from './Planos.jsx';
+import { TabelaAvaliacoes } from './Professional.jsx';
 
 function ClientHeader({ current }) {
   const { user, foto } = useAuth();
@@ -151,16 +152,71 @@ export function ClientPlan({ current }) {
   );
 }
 
+// [campo, rótulo, unidade, casas decimais] dos cartões de evolução.
+const INDICADORES = [
+  ['peso', 'Peso', 'kg', 1],
+  ['imc', 'IMC', '', 1],
+  ['circunferencia_cintura', 'Cintura', 'cm', 1],
+  ['percentual_gordura', 'Gordura corporal', '%', 1],
+];
+
+function numeroBr(valor, casas) {
+  return valor.toLocaleString('pt-BR', { maximumFractionDigits: casas });
+}
+
+/** Valor da avaliação mais recente e a diferença em relação à primeira que tem esse dado. */
+function CartaoEvolucao({ avaliacoes, campo, rotulo, unidade, casas }) {
+  const comValor = avaliacoes.filter((a) => a[campo] != null);
+  if (comValor.length === 0) return null;
+  const atual = comValor[0];
+  const primeira = comValor[comValor.length - 1];
+  const diferenca = atual[campo] - primeira[campo];
+  const sufixo = unidade ? ` ${unidade}` : '';
+  return (
+    <div className="stat-card">
+      <div className="n">{numeroBr(atual[campo], casas)}{sufixo}</div>
+      <div className="l">{rotulo}</div>
+      {comValor.length > 1 && (
+        <div className="l">
+          {diferenca === 0 ? 'Sem variação' : `${diferenca > 0 ? '+' : '−'}${numeroBr(Math.abs(diferenca), casas)}${sufixo}`}
+          {' '}desde {formatarData(primeira.data)}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ClientProgress({ current }) {
+  const { carregando, erro, dados: avaliacoes } = useCarregar(listarMinhasAvaliacoes);
   return (
     <ClientLayout current={current}>
       <h1 style={{ fontSize: 26 }}>Minha evolução</h1>
-      <p className="date" style={{ marginTop: 6 }}>Avaliações registradas no acompanhamento</p>
-      <section className="panel">
-        <EmptyState title="Nenhuma avaliação registrada">
-          Quando houver avaliações, seu histórico de evolução será exibido nesta página.
-        </EmptyState>
-      </section>
+      <p className="date" style={{ marginTop: 6, marginBottom: 20 }}>Avaliações registradas no acompanhamento</p>
+      <ErrorMessage>{erro}</ErrorMessage>
+      {carregando && !avaliacoes && <Loading />}
+      {avaliacoes && avaliacoes.length === 0 && (
+        <section className="panel">
+          <EmptyState title="Nenhuma avaliação registrada">
+            Quando houver avaliações, seu histórico de evolução será exibido nesta página.
+          </EmptyState>
+        </section>
+      )}
+      {avaliacoes && avaliacoes.length > 0 && (
+        <>
+          <div className="cards-row" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginBottom: 0 }}>
+            {INDICADORES.map(([campo, rotulo, unidade, casas]) => (
+              <CartaoEvolucao key={campo} avaliacoes={avaliacoes} campo={campo} rotulo={rotulo} unidade={unidade} casas={casas} />
+            ))}
+          </div>
+          <section className="panel" style={{ marginTop: 20 }}>
+            <div className="panel-head">
+              <h3>Histórico de avaliações</h3>
+              <span className="date">{avaliacoes.length} {avaliacoes.length === 1 ? 'avaliação' : 'avaliações'}</span>
+            </div>
+            <TabelaAvaliacoes avaliacoes={avaliacoes} />
+          </section>
+        </>
+      )}
     </ClientLayout>
   );
 }

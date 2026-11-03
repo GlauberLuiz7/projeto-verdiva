@@ -5,9 +5,24 @@ from flask import Blueprint, g, jsonify
 from extensions import db
 from models import Cliente
 from routes.comum import buscar_nutricionista, erro, json_body, tratar_banco
+from routes.profissional import avaliacoes_do_cliente
 from security import papel_requerido
 
 cliente_bp = Blueprint("cliente", __name__, url_prefix="/cliente")
+
+
+@cliente_bp.get("/avaliacoes")
+@papel_requerido("cliente")
+@tratar_banco
+def minhas_avaliacoes():
+    """Histórico de avaliações corporais do cliente logado (tela "Minha evolução").
+
+    As observações ficam de fora: são anotações do profissional sobre a avaliação.
+    """
+    avaliacoes = avaliacoes_do_cliente(g.usuario_id)
+    for avaliacao in avaliacoes:
+        avaliacao.pop("observacoes", None)
+    return jsonify(avaliacoes=avaliacoes), 200
 
 
 @cliente_bp.patch("/nutricionista")

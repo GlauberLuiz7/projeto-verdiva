@@ -328,3 +328,56 @@
   .account-head>div:last-child{padding-top:14px;}
   .mini-avatar-foto{overflow:hidden;padding:0;}
   .mini-avatar-foto img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%;}
+
+  /* meta diária de água */
+  .water-panel{display:flex;align-items:center;gap:18px;}
+  .water-icon{width:44px;height:44px;flex:none;color:#3F8FC4;background:#E3F0F8;border-radius:50%;padding:9px;}
+  .water-panel h3{font-size:17px;}
+  .water-amount{font-size:15px;margin-top:4px;color:var(--dark-2);}
+  .water-amount strong{font-family:var(--font-display);font-size:24px;color:var(--dark-1);}
+  .water-detail{font-size:13px;color:var(--text-muted);margin-top:4px;line-height:1.5;}
+  .water-inline{color:var(--dark-1);}
+  .water-editor{margin-top:18px;align-items:flex-start;}
+  .water-editor-head{display:flex;justify-content:space-between;align-items:center;gap:12px;}
+  .water-form{margin-top:12px;}
+  .water-form .field{max-width:180px;min-width:140px;}
+
+  /* termos de uso e política de privacidade */
+  .legal-screen{background:var(--bg);}
+  .legal-topbar{background:var(--dark-1);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:14px 40px;}
+  .legal-topbar a{text-decoration:none;}
+  .legal-topnav{display:flex;gap:6px;flex-wrap:wrap;}
+  .legal-topnav a{padding:8px 12px;border-radius:8px;font-size:13.5px;color:#CBD9CF;}
+  .legal-topnav a:hover{background:var(--dark-3);color:#fff;}
+  .legal-main{max-width:780px;margin:0 auto;padding:44px 24px 72px;line-height:1.7;font-size:15px;}
+  .legal-eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mid-green);}
+  .legal-main h1{font-size:34px;margin-top:6px;}
+  .legal-meta{color:var(--text-muted);font-size:13px;margin-top:6px;}
+  .legal-summary{background:var(--sage-light);border-radius:12px;padding:20px 24px;margin:28px 0;}
+  .legal-summary h2,.legal-toc h2{font-size:17px;margin-bottom:8px;}
+  .legal-summary ul{margin:0;padding-left:20px;}
+  .legal-summary li{margin:4px 0;}
+  .legal-summary-note{font-size:12.5px;color:var(--dark-3);margin-top:10px;}
+  .legal-toc{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px 24px;margin-bottom:12px;}
+  .legal-toc ol{margin:0;padding-left:22px;columns:2;column-gap:28px;font-size:14px;}
+  .legal-toc a{color:var(--mid-green);text-decoration:none;}
+  .legal-toc a:hover{text-decoration:underline;}
+  .legal-section{padding-top:22px;scroll-margin-top:16px;}
+  .legal-section h2{font-size:20px;margin-bottom:8px;}
+  .legal-section p{margin:0 0 10px;}
+  .legal-section ul{margin:0 0 10px;padding-left:22px;}
+  .legal-section li{margin:5px 0;}
+  .legal-section a,.checkbox-field a,.legal-footer a{color:var(--mid-green);font-weight:600;}
+  .legal-table{background:var(--surface);border:1px solid var(--border);border-radius:10px;margin:6px 0 12px;}
+  .legal-table td{vertical-align:top;line-height:1.5;}
+  .legal-footer{border-top:1px solid var(--border);margin-top:36px;padding-top:18px;font-size:13px;color:var(--text-muted);}
+  .legal-links{text-align:center;font-size:12.5px;color:var(--text-muted);margin-top:18px;}
+  .legal-links a{color:var(--text-muted);text-decoration:underline;}
+  .legal-links a:hover{color:var(--dark-2);}
+  @media (max-width:700px){
+    .legal-topbar{padding:14px 16px;}
+    .legal-main{padding:28px 16px 56px;}
+    .legal-main h1{font-size:28px;}
+    .legal-toc ol{columns:1;}
+  }
+  .legal-academic{margin-top:16px;padding:12px 16px;border-left:4px solid var(--gold);background:var(--gold-light);border-radius:8px;font-size:13.5px;line-height:1.55;color:#5B4413;}

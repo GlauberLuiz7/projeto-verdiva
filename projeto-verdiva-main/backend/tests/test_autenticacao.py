@@ -894,9 +894,11 @@ def test_cpf_e_crn_validos_e_sem_repetir_outra_conta(client):
     assert client.patch("/conta", headers=headers_cliente, json={"cpf": CPF_CARLA}).status_code == 409
     assert client.patch("/conta", headers=headers_outro, json={"crn": "CRN-3/12345"}).status_code == 409
     assert client.patch("/conta", headers=headers_outro, json={"cpf": CPF_BRUNO}).status_code == 409
-    # Mesmo CPF de um nutricionista é permitido para um cliente (tabelas separadas, como no cadastro).
-    assert client.patch("/conta", headers=headers_cliente, json={"cpf": CPF_DAVI}).status_code == 200
-    assert client.get("/conta", headers=headers_cliente).json["cpf"] == CPF_DAVI
+    # O CPF de um profissional não pode ir para uma conta de cliente (e vice-versa).
+    assert client.patch("/conta", headers=headers_cliente, json={"cpf": CPF_DAVI}).status_code == 409
+    assert client.patch("/conta", headers=headers_outro, json={"cpf": CPF_ANA}).status_code == 409
+    # Reenviar o próprio CPF não conta como conflito.
+    assert client.patch("/conta", headers=headers_cliente, json={"cpf": CPF_ANA}).status_code == 200
     # Estudante não tem CRN: o campo é ignorado.
     _, headers_est = criar_nutricionista_logado(client, cpf="52998224725", email="est@example.com", tipo_profissional="estudante", crn=None)
     assert client.patch("/conta", headers=headers_est, json={"crn": "CRN-1/11111"}).json["crn"] is None
@@ -995,3 +997,44 @@ def test_sem_tabela_de_foto_so_a_foto_falha(client):
     assert client.get("/auth/me", headers=headers).status_code == 200
     assert client.patch("/conta", headers=headers, json={"nome": "Ana Souza"}).status_code == 200
     assert client.get("/conta/foto", headers=headers).status_code == 503
+
+
+def test_mesmo_cpf_nao_pode_ser_cliente_e_profissional(client):
+    cadastrar(client, "cliente", cliente_json())
+    # Profissional (nutricionista ou estudante) com o CPF de um cliente: recusado.
+    r = client.post("/auth/cadastro/nutricionista", json=nutricionista_json(cpf=CPF_ANA))
+    assert r.status_code == 409 and "cliente ou profissional" in r.json["erro"]
+    r = client.post("/auth/cadastro/nutricionista", json=nutricionista_json(cpf=CPF_ANA, tipo_profissional="estudante", crn=None))
+    assert r.status_code == 409
+    # Cliente com o CPF de um profissional: recusado (no cadastro e quando o profissional cadastra).
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    assert client.post("/auth/cadastro/cliente", json=cliente_json(cpf=CPF_BRUNO, email="outra@example.com")).status_code == 409
+    novo = dict(cliente_json(cpf=CPF_BRUNO, email="terceira@example.com"), avaliacao={"peso": 70, "altura": 170})
+    assert client.post("/profissional/clientes", headers=headers_nutri, json=novo).status_code == 409
+    assert Cliente.query.count() == 1 and Nutricionista.query.count() == 1
+
+
+def test_meta_de_agua_definida_pelo_nutricionista(client):
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    _, headers_outro = criar_nutricionista_logado(client, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    id_cliente, headers_cliente = criar_cliente_logado(client, id_nutricionista=id_nutri)
+    url = f"/profissional/clientes/{id_cliente}/meta-agua"
+
+    assert client.get("/cliente/meta-agua", headers=headers_cliente).json == {"meta": None}
+    salvo = client.put(url, headers=headers_nutri, json={"litros": "2,5"})
+    assert salvo.status_code == 200 and salvo.json["meta"]["litros"] == 2.5
+    assert client.get("/cliente/meta-agua", headers=headers_cliente).json["meta"]["litros"] == 2.5
+    assert client.put(url, headers=headers_nutri, json={"litros": 3}).json["meta"]["litros"] == 3.0
+    assert client.get(url, headers=headers_nutri).json["meta"]["litros"] == 3.0
+
+    for invalido in (0.2, 11, "abc", True):
+        r = client.put(url, headers=headers_nutri, json={"litros": invalido})
+        assert r.status_code == 400 and "litros" in r.json["erro"]
+    assert client.put(url, headers=headers_nutri, json={}).status_code == 400
+    # Outro profissional e o próprio cliente não alteram a meta.
+    assert client.put(url, headers=headers_outro, json={"litros": 1}).status_code == 404
+    assert client.put(url, headers=headers_cliente, json={"litros": 1}).status_code == 403
+    assert client.get("/cliente/meta-agua", headers=headers_cliente).json["meta"]["litros"] == 3.0
+
+    assert client.put(url, headers=headers_nutri, json={"litros": None}).json == {"meta": None}
+    assert client.get("/cliente/meta-agua", headers=headers_cliente).json == {"meta": None}

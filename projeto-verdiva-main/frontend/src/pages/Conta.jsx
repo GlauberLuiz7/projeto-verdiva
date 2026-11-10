@@ -5,6 +5,7 @@ import { useAuth } from '../context.jsx';
 import { EditorFoto } from '../EditorFoto.jsx';
 import { useCarregar } from '../hooks.js';
 import { ClientLayout } from './Client.jsx';
+import { LinksLegais } from './Legal.jsx';
 import { ProfessionalLayout } from './Professional.jsx';
 
 const OPCOES_SEXO = ['Feminino', 'Masculino', 'Outro'];
@@ -220,6 +221,7 @@ export function ClientAccount({ current }) {
       <h1 style={{ fontSize: 26 }}>Meus dados</h1>
       <p className="date" style={{ marginTop: 6 }}>Confira e atualize suas informações pessoais</p>
       <MeusDados />
+      <LinksLegais />
     </ClientLayout>
   );
 }
@@ -229,6 +231,7 @@ export function ProfessionalAccount({ current }) {
     <ProfessionalLayout current={current}>
       <div className="page-head"><div><h1>Meus dados</h1><p className="date">Confira e atualize suas informações pessoais</p></div></div>
       <MeusDados />
+      <LinksLegais />
     </ProfessionalLayout>
   );
 }

@@ -17,6 +17,7 @@
 --   * alimento.id_nutricionista e alimento.referencia (alimento cadastrado por profissional);
 --     alimento unico por (id_fonte, codigo_fonte). Dados da TACO: scripts/importar_taco.py
 --   * tabela foto_perfil (foto do avatar de cliente e nutricionista, JPEG pequeno)
+--   * tabela meta_hidratacao (meta diaria de agua do cliente, definida pelo profissional)
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -632,6 +633,32 @@ CREATE TABLE `medida_corporal` (
 LOCK TABLES `medida_corporal` WRITE;
 /*!40000 ALTER TABLE `medida_corporal` DISABLE KEYS */;
 /*!40000 ALTER TABLE `medida_corporal` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `meta_hidratacao`
+--
+
+DROP TABLE IF EXISTS `meta_hidratacao`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `meta_hidratacao` (
+  `id_cliente` int NOT NULL,
+  `litros` decimal(4,2) NOT NULL,
+  `id_nutricionista` int NOT NULL,
+  `atualizado_em` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_cliente`),
+  CONSTRAINT `fk_meta_hidratacao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `meta_hidratacao`
+--
+
+LOCK TABLES `meta_hidratacao` WRITE;
+/*!40000 ALTER TABLE `meta_hidratacao` DISABLE KEYS */;
+/*!40000 ALTER TABLE `meta_hidratacao` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

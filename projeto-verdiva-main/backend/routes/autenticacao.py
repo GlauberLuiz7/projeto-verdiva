@@ -16,7 +16,7 @@ from validators import cpf_valido, validar_perfil_profissional
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 # Versão do texto de consentimento aceito no cadastro. Mude ao alterar a política de privacidade.
-VERSAO_TERMOS = "2026-10-v1"
+VERSAO_TERMOS = "2026-11-v1"  # igual a VERSAO_TERMOS em frontend/src/pages/Legal.jsx
 
 
 def _erro(mensagem, status):
@@ -62,6 +62,24 @@ def _dados_comuns(data, exigir_senha=True):
     return nome, cpf, nascimento, telefone, email, senha
 
 
+MSG_CPF_EM_USO = "Este CPF já está cadastrado na Verdiva (como cliente ou profissional)."
+
+
+def cpf_em_uso(cpf, ignorar=None):
+    """True se o CPF já pertence a algum cliente OU profissional.
+
+    Uma mesma pessoa não pode ter conta de cliente e de profissional com o mesmo CPF.
+    ignorar=(Modelo, id) desconsidera a própria conta (edição de dados).
+    """
+    for modelo, coluna_id in ((Cliente, Cliente.id_cliente), (Nutricionista, Nutricionista.id_nutricionista)):
+        consulta = modelo.query.filter(modelo.cpf == cpf)
+        if ignorar and ignorar[0] is modelo:
+            consulta = consulta.filter(coluna_id != ignorar[1])
+        if consulta.first():
+            return True
+    return False
+
+
 def _json_body():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -88,8 +106,8 @@ def _cadastrar(tipo):
         modelo = Cliente if tipo == "cliente" else Nutricionista
         if modelo.query.filter_by(email=email).first():
             return _erro("E-mail já cadastrado.", 409)
-        if modelo.query.filter_by(cpf=cpf).first():
-            return _erro("CPF já cadastrado.", 409)
+        if cpf_em_uso(cpf):
+            return _erro(MSG_CPF_EM_USO, 409)
 
         campos = dict(
             nome=nome,

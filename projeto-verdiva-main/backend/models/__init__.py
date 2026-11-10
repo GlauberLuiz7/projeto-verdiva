@@ -6,6 +6,7 @@ from models.avaliacao import LIMITES_AVALIACAO, LIMITES_MEDIDA, AvaliacaoNutrici
 from models.cliente import Cliente
 from models.consentimento import Consentimento
 from models.foto_perfil import FotoPerfil
+from models.meta_hidratacao import META_AGUA_MAXIMA, META_AGUA_MINIMA, MetaHidratacao
 from models.nutricionista import Nutricionista
 from models.plano import STATUS_PLANO, HistoricoPlanoAlimentar, ItemPlanoAlimentar, PlanoAlimentar
 from models.recuperacao_senha import CodigoRecuperacaoSenha
@@ -32,6 +33,9 @@ __all__ = [
     "LIMITES_MEDIDA",
     "MedidaCaseira",
     "MedidaCorporal",
+    "META_AGUA_MAXIMA",
+    "META_AGUA_MINIMA",
+    "MetaHidratacao",
     "Nutricionista",
     "Nutriente",
     "PlanoAlimentar",

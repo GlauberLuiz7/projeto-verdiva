@@ -9,6 +9,7 @@ import {
 } from '../api.js';
 import { Brand, BuscaCrn, formatarCpf } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
+import { LinksLegais } from './Legal.jsx';
 
 export function Login() {
   const [role, setRole] = useState('profissional');
@@ -77,6 +78,7 @@ export function Login() {
           {error && <p className="form-message error" role="alert">{error}</p>}
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
           <p className="login-alt">Ainda não tem conta? <Link to="/cadastro">Cadastre-se</Link></p>
+          <LinksLegais />
         </form>
       </section>
     </div>
@@ -132,7 +134,8 @@ export function Registration() {
       telefone: form.get('telefone'),
       email: form.get('email'),
       senha: form.get('senha'),
-      aceite_termos: form.get('aceite_termos') === 'on',
+      // As duas caixas são obrigatórias; a API registra o aceite com a versão atual dos termos.
+      aceite_termos: form.get('aceite_termos') === 'on' && form.get('aceite_dados') === 'on',
     };
     if (role === 'cliente') {
       payload.sexo = form.get('sexo');
@@ -172,7 +175,7 @@ export function Registration() {
           <h1 className="login-hero-title">Comece seu acompanhamento com a Verdiva.</h1>
           <p className="login-hero-sub">Crie sua conta para acessar a plataforma de nutrição.</p>
         </div>
-        <p className="login-hero-foot">Seus dados serão enviados à API para cadastro.</p>
+        <p className="login-hero-foot">Seus dados são protegidos conforme a LGPD.</p>
       </section>
       <section className="login-form-wrap registration-wrap">
         <form className="login-form registration-form" onSubmit={handleSubmit}>
@@ -221,7 +224,18 @@ export function Registration() {
           <div className="field"><label htmlFor="register-password2">Confirmar senha</label><input id="register-password2" name="confirmar_senha" type="password" minLength="8" autoComplete="new-password" required /></div>
           <div className="checkbox-field">
             <input id="register-consent" name="aceite_termos" type="checkbox" required />
-            <label htmlFor="register-consent">Autorizo o tratamento dos meus dados pessoais e de saúde pela Verdiva para fins de acompanhamento nutricional.</label>
+            <label htmlFor="register-consent">
+              Li e aceito os <a href="/termos" target="_blank" rel="noreferrer">Termos de Uso</a> e a{' '}
+              <a href="/privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a>.
+            </label>
+          </div>
+          <div className="checkbox-field">
+            <input id="register-consent-data" name="aceite_dados" type="checkbox" required />
+            <label htmlFor="register-consent-data">
+              {role === 'cliente'
+                ? 'Autorizo a Verdiva a tratar meus dados pessoais e de saúde (anamnese, medidas, refeições e fotos) para o meu acompanhamento nutricional, e a compartilhá-los com o profissional que eu escolher. Posso revogar quando quiser.'
+                : 'Declaro que as informações profissionais são verdadeiras e que tratarei os dados dos meus clientes conforme a LGPD e o Código de Ética e de Conduta do Nutricionista.'}
+            </label>
           </div>
           {error && <p className="form-message error" role="alert">{error}</p>}
           {success && (

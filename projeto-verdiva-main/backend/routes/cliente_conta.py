@@ -3,9 +3,9 @@
 from flask import Blueprint, g, jsonify
 
 from extensions import db
-from models import Cliente
+from models import Cliente, MetaHidratacao
 from routes.comum import buscar_nutricionista, erro, json_body, tratar_banco
-from routes.profissional import avaliacoes_do_cliente
+from routes.profissional import avaliacoes_do_cliente, meta_agua_dict
 from security import papel_requerido
 
 cliente_bp = Blueprint("cliente", __name__, url_prefix="/cliente")
@@ -60,3 +60,12 @@ def vincular_nutricionista():
             else None
         ),
     ), 200
+
+
+
+@cliente_bp.get("/meta-agua")
+@papel_requerido("cliente")
+@tratar_banco
+def minha_meta_agua():
+    """Meta diária de água definida pelo profissional (tela inicial do cliente)."""
+    return jsonify(meta=meta_agua_dict(db.session.get(MetaHidratacao, g.usuario_id))), 200

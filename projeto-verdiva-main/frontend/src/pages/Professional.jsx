@@ -17,6 +17,7 @@ import * as calc from '../calculos.js';
 import { Avatar, BotaoSair, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
+import { MetaAguaEditor } from '../MetaAgua.jsx';
 import { DiarioView } from './Diario.jsx';
 import { PlanoTab } from './Planos.jsx';
 
@@ -361,7 +362,7 @@ export function ProfessionalNewClient({ current }) {
         <section className="panel" style={{ marginTop: 20 }}>
           <div className="checkbox-field">
             <input id="novo-consentimento" name="aceite_termos" type="checkbox" required />
-            <label htmlFor="novo-consentimento">Confirmo que o cliente autorizou o tratamento dos dados pessoais e de saúde dele pela Verdiva para fins de acompanhamento nutricional.</label>
+            <label htmlFor="novo-consentimento">Confirmo que o cliente conhece os <a href="/termos" target="_blank" rel="noreferrer">Termos de Uso</a> e a <a href="/privacidade" target="_blank" rel="noreferrer">Política de Privacidade</a> da Verdiva e autorizou o tratamento dos dados pessoais e de saúde dele para o acompanhamento nutricional.</label>
           </div>
           <ErrorMessage>{erro}</ErrorMessage>
           <div className="form-actions">
@@ -883,6 +884,7 @@ export function ProfessionalClientProfile({ id, current }) {
         </p>
       )}
       {recemVinculado && <p className="form-message success" role="status">Cliente vinculado à sua base com a autorização dele.</p>}
+      <MetaAguaEditor idCliente={cliente.id} />
       <div className="tabs" role="tablist" aria-label="Informações do cliente">
         {ABAS.map((nome) => (
           <button key={nome} className={`tab${aba === nome ? ' active' : ''}`} type="button" role="tab" aria-selected={aba === nome} onClick={() => setAba(nome)}>{nome}</button>

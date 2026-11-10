@@ -174,6 +174,20 @@ export async function obterFotosClientes(ids) {
   return (await request(`/profissional/clientes/fotos?ids=${ids.join(',')}`, { authenticated: true })).fotos;
 }
 
+/* Meta diária de água: o profissional define; o cliente vê na tela inicial. */
+export async function obterMetaAguaCliente(idCliente) {
+  return (await request(`/profissional/clientes/${idCliente}/meta-agua`, { authenticated: true })).meta;
+}
+
+/** litros: número (ex.: 2.5) ou null para remover a meta. */
+export async function salvarMetaAguaCliente(idCliente, litros) {
+  return (await request(`/profissional/clientes/${idCliente}/meta-agua`, { method: 'PUT', body: { litros }, authenticated: true })).meta;
+}
+
+export async function obterMinhaMetaAgua() {
+  return (await request('/cliente/meta-agua', { authenticated: true })).meta;
+}
+
 export function obterCliente(id) {
   return request(`/profissional/clientes/${id}`, { authenticated: true });
 }

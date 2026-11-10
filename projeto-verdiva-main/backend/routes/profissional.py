@@ -21,9 +21,12 @@ from models import (
     Cliente,
     Consentimento,
     FotoPerfil,
+    META_AGUA_MAXIMA,
+    META_AGUA_MINIMA,
     MedidaCorporal,
+    MetaHidratacao,
 )
-from routes.autenticacao import VERSAO_TERMOS, _dados_comuns, _texto
+from routes.autenticacao import MSG_CPF_EM_USO, VERSAO_TERMOS, _dados_comuns, _texto, cpf_em_uso
 from routes.comum import erro, json_body, tratar_banco
 from routes.conta import _foto_data_url
 from security import papel_requerido
@@ -306,8 +309,8 @@ def cadastrar_cliente():
         return erro(str(exc), 400)
     if Cliente.query.filter_by(email=email).first():
         return erro("E-mail já cadastrado.", 409)
-    if Cliente.query.filter_by(cpf=cpf).first():
-        return erro("CPF já cadastrado.", 409)
+    if cpf_em_uso(cpf):
+        return erro(MSG_CPF_EM_USO, 409)
 
     cliente = Cliente(
         nome=nome,
@@ -354,3 +357,53 @@ def criar_avaliacao(id_cliente):
     registro, medida = _salvar_avaliacao(id_cliente, avaliacao, medidas)
     db.session.commit()
     return jsonify(_avaliacao_dict(registro, medida)), 201
+
+
+
+def meta_agua_dict(meta):
+    """Formato da meta de água devolvido ao profissional e ao cliente (None se não houver)."""
+    if not meta:
+        return None
+    return dict(litros=float(meta.litros), atualizado_em=meta.atualizado_em.isoformat() if meta.atualizado_em else None)
+
+
+@profissional_bp.get("/clientes/<int:id_cliente>/meta-agua")
+@papel_requerido("nutricionista")
+@tratar_banco
+def obter_meta_agua(id_cliente):
+    if not _meu_cliente(id_cliente):
+        return erro("Cliente não encontrado.", 404)
+    return jsonify(meta=meta_agua_dict(db.session.get(MetaHidratacao, id_cliente))), 200
+
+
+@profissional_bp.put("/clientes/<int:id_cliente>/meta-agua")
+@papel_requerido("nutricionista")
+@tratar_banco
+def salvar_meta_agua(id_cliente):
+    """Define a meta diária de água ({"litros": 2.5}). Com "litros": null, a meta é removida."""
+    if not _meu_cliente(id_cliente):
+        return erro("Cliente não encontrado.", 404)
+    try:
+        data = json_body()
+        if "litros" not in data:
+            raise ValueError("Informe litros (número ou null para remover).")
+        litros = _numero(data, "litros", Decimal(str(META_AGUA_MINIMA)), Decimal(str(META_AGUA_MAXIMA)))
+    except ValueError as exc:
+        if "litros" in str(exc) and "Informe" not in str(exc):
+            exc = ValueError("A meta deve ser um número entre 0,5 e 10 litros por dia.")
+        return erro(str(exc), 400)
+
+    meta = db.session.get(MetaHidratacao, id_cliente)
+    if litros is None:
+        if meta:
+            db.session.delete(meta)
+            db.session.commit()
+        return jsonify(meta=None), 200
+    if meta:
+        meta.litros = litros
+        meta.id_nutricionista = g.usuario_id
+    else:
+        meta = MetaHidratacao(id_cliente=id_cliente, litros=litros, id_nutricionista=g.usuario_id)
+        db.session.add(meta)
+    db.session.commit()
+    return jsonify(meta=meta_agua_dict(meta)), 200

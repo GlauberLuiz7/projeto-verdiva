@@ -3,6 +3,7 @@ import { apagarRefeicao, listarMinhasAvaliacoes, listarNutricionistas, obterMeuD
 import { Avatar, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { Link, useAuth } from '../context.jsx';
 import { useCarregar } from '../hooks.js';
+import { MetaAguaCliente } from '../MetaAgua.jsx';
 import { DiarioView, NovaRefeicao } from './Diario.jsx';
 import { PlanoVisualizacao } from './Planos.jsx';
 import { TabelaAvaliacoes } from './Professional.jsx';
@@ -119,6 +120,7 @@ export function ClientDashboard({ current }) {
       <h1 style={{ fontSize: 26 }}>Seu acompanhamento</h1>
       <p className="date" style={{ marginTop: 6 }}>As informações do seu plano aparecerão aqui.</p>
       <NutricionistaPanel />
+      <MetaAguaCliente />
       <section className="panel">
         <EmptyState title="Ainda não há informações disponíveis">
           Quando seu profissional iniciar o acompanhamento, seu plano e suas orientações serão exibidos nesta área.

@@ -19,7 +19,7 @@ from sqlalchemy.exc import IntegrityError
 
 from extensions import db
 from models import Cliente, FotoPerfil, Nutricionista
-from routes.autenticacao import EMAIL_RE, _senha_confere, _texto
+from routes.autenticacao import EMAIL_RE, MSG_CPF_EM_USO, _senha_confere, _texto, cpf_em_uso
 from validators import cpf_valido, normalizar_crn
 from routes.comum import erro, json_body, tratar_banco
 from security import papel_requerido
@@ -138,8 +138,8 @@ def editar_conta():
         novos["email"] = email_novo
 
     if cpf_novo:
-        if modelo.query.filter(modelo.cpf == cpf_novo).first():
-            return erro("Este CPF já está cadastrado em outra conta.", 409)
+        if cpf_em_uso(cpf_novo, ignorar=(modelo, g.usuario_id)):
+            return erro(MSG_CPF_EM_USO, 409)
         novos["cpf"] = cpf_novo
 
     if crn_novo:

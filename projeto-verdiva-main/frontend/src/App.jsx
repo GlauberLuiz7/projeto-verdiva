@@ -15,6 +15,7 @@ import {
 import { ProfessionalFoods } from './pages/Alimentos.jsx';
 import { ProfessionalPlans } from './pages/Planos.jsx';
 import { ClientAccount, ProfessionalAccount } from './pages/Conta.jsx';
+import { PoliticaPrivacidade, TermosDeUso } from './pages/Legal.jsx';
 
 function NotFound() {
   return (
@@ -42,6 +43,8 @@ function normalizePath(path) {
     '/plano-alimentar': '/profissional/planos',
     '/perfil-cliente': '/profissional/clientes',
     '/nova-avaliacao': '/profissional/clientes',
+    '/termos-de-uso': '/termos',
+    '/politica-de-privacidade': '/privacidade',
   };
   return legacyRoutes[normalized] ?? normalized;
 }
@@ -161,6 +164,12 @@ export default function App() {
         break;
       case '/recuperar-senha':
         page = <PasswordRecovery />;
+        break;
+      case '/termos':
+        page = <TermosDeUso />;
+        break;
+      case '/privacidade':
+        page = <PoliticaPrivacidade />;
         break;
       case '/profissional':
         page = <ProfessionalDashboard current={path} />;

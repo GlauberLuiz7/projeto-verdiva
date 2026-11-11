@@ -14,9 +14,10 @@ import {
   solicitarVinculoCliente,
 } from '../api.js';
 import * as calc from '../calculos.js';
-import { Avatar, BotaoSair, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
+import { Avatar, BotaoMenu, BotaoSair, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
+import { GraficoEvolucao } from '../GraficoEvolucao.jsx';
 import { MetaAguaEditor } from '../MetaAgua.jsx';
 import { DiarioView } from './Diario.jsx';
 import { PlanoTab } from './Planos.jsx';
@@ -45,6 +46,9 @@ function ClienteAvatar({ nome, foto }) {
 
 function ProfessionalSidebar({ current }) {
   const { user, foto } = useAuth();
+  // Celular/tablet: o menu vira uma barra no topo com o botão ☰. Trocar de página remonta o
+  // componente e fecha o menu; clicar num link da página atual também fecha.
+  const [menuAberto, setMenuAberto] = useState(false);
   const links = [
     ['/profissional', 'Painel'],
     ['/profissional/clientes', 'Clientes'],
@@ -54,9 +58,13 @@ function ProfessionalSidebar({ current }) {
   ];
 
   return (
-    <aside className="sidebar">
-      <Brand />
-      <ul className="sidebar-nav">
+    <aside className={`sidebar${menuAberto ? ' menu-aberto' : ''}`}>
+      <div className="sidebar-top">
+        <Brand />
+        <BotaoMenu aberto={menuAberto} onClick={() => setMenuAberto((v) => !v)} controla="menu-profissional" />
+      </div>
+      <div className="sidebar-menu" id="menu-profissional">
+      <ul className="sidebar-nav" onClick={() => setMenuAberto(false)}>
         {links.map(([to, label]) => (
           <li key={to}><Link className={current === to ? 'active' : ''} to={to}>{label}</Link></li>
         ))}
@@ -68,6 +76,7 @@ function ProfessionalSidebar({ current }) {
           <div className="who">{user?.nome || 'Profissional'}<div className="role">{user?.tipo_profissional === 'estudante' ? 'Estudante de nutrição' : 'Nutricionista'}</div></div>
         </Link>
         <BotaoSair />
+      </div>
       </div>
     </aside>
   );
@@ -88,7 +97,7 @@ function ClientTable({ clientes }) {
   const fotos = useFotosClientes(clientes.map((cliente) => cliente.id));
   return (
     <div className="table-scroll">
-    <table>
+    <table className="client-table">
       <thead>
         <tr><th>Código</th><th>Nome</th><th>Idade</th><th>Última avaliação</th><th>Telefone</th><th>E-mail</th></tr>
       </thead>
@@ -724,6 +733,12 @@ function AvaliacaoTab({ idCliente }) {
 
   return (
     <>
+      {historico.length > 0 && (
+        <section className="panel" style={{ marginBottom: 20 }}>
+          <div className="panel-head"><h3>Evolução corporal</h3><span className="date">{historico.length} {historico.length === 1 ? 'avaliação' : 'avaliações'}</span></div>
+          <GraficoEvolucao avaliacoes={historico} />
+        </section>
+      )}
       <section className="panel">
         <div className="panel-head">
           <h3>Histórico de avaliações</h3>

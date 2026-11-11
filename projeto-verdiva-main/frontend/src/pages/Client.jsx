@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { apagarRefeicao, listarMinhasAvaliacoes, listarNutricionistas, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
-import { Avatar, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
+import { Avatar, BotaoMenu, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { Link, useAuth } from '../context.jsx';
 import { useCarregar } from '../hooks.js';
+import { GraficoEvolucao } from '../GraficoEvolucao.jsx';
 import { MetaAguaCliente } from '../MetaAgua.jsx';
 import { DiarioView, NovaRefeicao } from './Diario.jsx';
 import { PlanoVisualizacao } from './Planos.jsx';
@@ -10,6 +11,8 @@ import { TabelaAvaliacoes } from './Professional.jsx';
 
 function ClientHeader({ current }) {
   const { user, foto } = useAuth();
+  // Celular/tablet: links atrás do botão ☰ (ver ProfessionalSidebar).
+  const [menuAberto, setMenuAberto] = useState(false);
   const links = [
     ['/cliente', 'Painel'],
     ['/cliente/plano', 'Meu plano'],
@@ -18,9 +21,9 @@ function ClientHeader({ current }) {
   ];
 
   return (
-    <header className="client-topbar">
+    <header className={`client-topbar${menuAberto ? ' menu-aberto' : ''}`}>
       <Brand />
-      <nav className="client-nav" aria-label="Navegação do cliente">
+      <nav className="client-nav" id="menu-cliente" aria-label="Navegação do cliente" onClick={() => setMenuAberto(false)}>
         {links.map(([to, label]) => <Link key={to} className={current === to ? 'active' : ''} to={to}>{label}</Link>)}
       </nav>
       <div className="client-account">
@@ -30,6 +33,7 @@ function ClientHeader({ current }) {
         </Link>
         <BotaoSair className="logout client-logout" />
       </div>
+      <BotaoMenu aberto={menuAberto} onClick={() => setMenuAberto((v) => !v)} controla="menu-cliente" />
     </header>
   );
 }
@@ -210,6 +214,10 @@ export function ClientProgress({ current }) {
               <CartaoEvolucao key={campo} avaliacoes={avaliacoes} campo={campo} rotulo={rotulo} unidade={unidade} casas={casas} />
             ))}
           </div>
+          <section className="panel" style={{ marginTop: 20 }}>
+            <div className="panel-head"><h3>Evolução corporal</h3></div>
+            <GraficoEvolucao avaliacoes={avaliacoes} />
+          </section>
           <section className="panel" style={{ marginTop: 20 }}>
             <div className="panel-head">
               <h3>Histórico de avaliações</h3>

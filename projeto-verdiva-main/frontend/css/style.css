@@ -217,16 +217,8 @@
   @media (max-width:900px){
     .screen-login.active{grid-template-columns:1fr;}
     .login-hero{padding:36px;}
-    .shell{flex-direction:column;}
-    .sidebar{width:100%;height:auto;position:relative;flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;}
-    .sidebar .brand{border:none;padding:0;margin:0 14px 0 0;}
-    .sidebar-nav{display:flex;flex:none;gap:2px;}
-    .sidebar-foot{border:none;margin-left:auto;}
     .main{padding:24px;}
-    .cards-row,.form-grid,.today-plan,.kv-grid{grid-template-columns:1fr;}
-    .client-topbar{flex-wrap:wrap;height:auto;padding:14px 20px;}
-    .client-nav{margin:10px 0 0 0;}
-    .client-account{margin:10px 0 0 auto;}
+    .today-plan{grid-template-columns:1fr;}
   }
 
   /* ---------- adicionados: vínculo, clientes e anamnese ---------- */
@@ -244,7 +236,7 @@
   .history-item summary{cursor:pointer;font-weight:600;font-size:14px;color:var(--dark-2);}
   a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid rgba(60,107,79,.35);outline-offset:2px;}
   .table-scroll{overflow-x:auto;}
-  @media (max-width:900px){ .cards-row.two{grid-template-columns:1fr;} }
+  @media (max-width:640px){ .cards-row.two{grid-template-columns:1fr;} }
   .profile-head .mini-avatar{background:var(--sage-light);color:var(--dark-2);display:flex;align-items:center;justify-content:center;border-radius:50%;font-weight:700;flex:none;}
   .panel-head .date,.client-main .date{color:var(--text-muted);font-size:13px;}
   a.btn{text-decoration:none;}
@@ -382,3 +374,98 @@
   }
   .legal-academic{margin-top:16px;padding:12px 16px;border-left:4px solid var(--gold);background:var(--gold-light);border-radius:8px;font-size:13.5px;line-height:1.55;color:#5B4413;}
   .water-load-error{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:10px 0 0;}
+
+  /* ---------- responsivo: celular e tablet ---------- */
+  /* Computador: o conteúdo do menu lateral fica num bloco que ocupa a altura toda; o botão ☰ some. */
+  .sidebar-menu{display:flex;flex-direction:column;flex:1;min-height:0;}
+  .menu-toggle{display:none;align-items:center;justify-content:center;flex:none;width:42px;height:42px;padding:0;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:transparent;color:#fff;cursor:pointer;}
+  .menu-toggle svg{width:22px;height:22px;}
+  .menu-toggle:hover{background:var(--dark-3);}
+  /* Itens flexíveis podem encolher abaixo do conteúdo (tabelas largas rolam dentro do quadro, não esticam a página). */
+  .main{min-width:0;}
+  .page-head{flex-wrap:wrap;gap:12px 16px;}
+  .panel-head{flex-wrap:wrap;gap:10px 16px;}
+  .panel-head > select{padding:9px 12px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;font-size:13px;color:var(--text);}
+  .tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+  .tabs::-webkit-scrollbar{display:none;}
+  .tab{flex:none;white-space:nowrap;}
+  .table-scroll{-webkit-overflow-scrolling:touch;}
+
+  @media (max-width:900px){
+    /* Menu do profissional: barra fixa no topo + lista que abre no ☰ */
+    .shell{flex-direction:column;}
+    .sidebar{width:100%;height:auto;position:sticky;top:0;z-index:30;padding:10px 16px;}
+    .sidebar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+    .sidebar .brand{border:none;padding:0;margin:0;}
+    .sidebar .menu-toggle{display:inline-flex;}
+    .sidebar-menu{display:none;}
+    .sidebar.menu-aberto .sidebar-menu{display:flex;padding-top:12px;max-height:calc(100vh - 64px);overflow-y:auto;}
+    .sidebar-nav li a{padding:12px;}
+    .sidebar-foot{margin-top:8px;}
+
+    /* Menu do cliente */
+    .client-topbar{flex-wrap:wrap;height:auto;min-height:62px;padding:10px 16px;position:sticky;top:0;z-index:30;}
+    .client-topbar .menu-toggle{display:inline-flex;margin-left:12px;}
+    .client-nav{display:none;order:10;width:100%;flex-direction:column;gap:2px;margin:10px 0 4px;}
+    .client-topbar.menu-aberto .client-nav{display:flex;}
+    .client-nav a{padding:12px;font-size:14.5px;}
+    .client-account{margin:0 0 0 auto;gap:12px;}
+    .client-main{padding:28px 20px 56px;}
+  }
+
+  @media (max-width:640px){
+    .main{padding:20px 16px 40px;}
+    .client-main{padding:24px 16px 48px;}
+    .page-head{align-items:flex-start;}
+    .page-head h1{font-size:24px;}
+    .cards-row{grid-template-columns:1fr;gap:12px;margin-bottom:22px;}
+    .form-grid,.kv-grid{grid-template-columns:1fr;}
+    .panel{padding:18px 16px;}
+    .panel-head > .search,.panel-head > select{flex:1 1 100%;width:100% !important;}
+    .search{width:100%;}
+    /* Tabelas: células sem quebra ("31 anos", "120 g" numa linha só); só a 1ª coluna (nomes) quebra.
+       Se não couber, a tabela rola de lado dentro do próprio quadro. A tabela da política tem texto longo. */
+    .table-scroll table:not(.legal-table) th,.table-scroll table:not(.legal-table) td{white-space:nowrap;}
+    .table-scroll table:not(.legal-table) td:first-child{white-space:normal;min-width:140px;}
+    .table-scroll .legal-table{min-width:560px;}
+    .client-table td:first-child{min-width:0;white-space:nowrap;}
+    .form-actions{flex-wrap:wrap;}
+    .profile-head{align-items:flex-start;}
+    .profile-head h1{font-size:21px;}
+    .profile-head .mini-avatar{width:48px;height:48px;font-size:16px;}
+    .water-panel{align-items:flex-start;gap:14px;}
+    .account-head{flex-direction:column;align-items:flex-start;}
+    .account-head>div:last-child{padding-top:0;}
+    .confirm-box{padding:22px 20px;}
+    .legal-toc ol{columns:1;}
+    /* iPhone dá zoom ao tocar em campos com texto menor que 16px. */
+    input,select,textarea,.search{font-size:16px;}
+  }
+
+  @media (max-width:520px){
+    .client-account-name{display:none;}
+  }
+
+  /* gráfico de evolução corporal */
+  .chart-filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;}
+  .chart-chip{border:1px solid var(--border);background:#fff;color:var(--dark-2);border-radius:999px;padding:7px 14px;font-size:13px;font-weight:600;cursor:pointer;}
+  .chart-chip:hover{border-color:var(--mid-green);}
+  .chart-chip.ativo{background:var(--dark-2);border-color:var(--dark-2);color:#fff;}
+  .chart-resumo{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;margin-bottom:8px;}
+  .chart-valor{font-family:var(--font-display);font-size:28px;color:var(--dark-1);}
+  .chart-legenda{font-size:13px;color:var(--text-muted);}
+  .chart-area{position:relative;width:100%;}
+  .chart-area svg{display:block;max-width:100%;touch-action:pan-y;cursor:crosshair;}
+  .chart-area svg:focus{outline:none;}
+  .chart-area svg:focus-visible{outline:3px solid rgba(60,107,79,.35);outline-offset:2px;border-radius:6px;}
+  .chart-grade{stroke:#ECE9DF;stroke-width:1;}
+  .chart-eixo{fill:var(--text-muted);font-size:11.5px;font-family:var(--font-body);font-variant-numeric:tabular-nums;}
+  .chart-mira{stroke:#B9B3A2;stroke-width:1;stroke-dasharray:3 3;}
+  .chart-tooltip{position:absolute;transform:translate(-50%,-100%);background:var(--dark-1);color:#fff;border-radius:8px;padding:6px 10px;font-size:12.5px;line-height:1.35;pointer-events:none;white-space:nowrap;display:flex;flex-direction:column;align-items:center;box-shadow:0 6px 16px rgba(14,42,32,.25);}
+  .chart-tooltip strong{font-size:14px;}
+  .chart-tooltip span{color:#CBD9CF;}
+  .chart-nota{font-size:13px;color:var(--text-muted);margin-top:8px;}
+  @media (max-width:640px){
+    .chart-chip{padding:7px 12px;font-size:12.5px;}
+    .chart-valor{font-size:24px;}
+  }

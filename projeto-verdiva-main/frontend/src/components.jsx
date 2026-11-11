@@ -88,6 +88,17 @@ export function Avatar({ className = '', foto = null }) {
   );
 }
 
+/** Botão ☰ que abre/fecha o menu em telas pequenas (no computador ele fica escondido pelo CSS). */
+export function BotaoMenu({ aberto, onClick, controla }) {
+  return (
+    <button className="menu-toggle" type="button" aria-expanded={aberto} aria-controls={controla} aria-label={aberto ? 'Fechar menu' : 'Abrir menu'} onClick={onClick}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        {aberto ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+      </svg>
+    </button>
+  );
+}
+
 /** Botão "Sair" que pede confirmação antes de encerrar a sessão. */
 export function BotaoSair({ className = 'logout' }) {
   const { onLogout } = useAuth();

@@ -9,6 +9,7 @@ import secrets
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, g, jsonify, request
+from sqlalchemy.exc import IntegrityError
 from werkzeug.security import generate_password_hash
 
 from extensions import db
@@ -26,9 +27,17 @@ from models import (
     MedidaCorporal,
     MetaHidratacao,
 )
-from routes.autenticacao import MSG_CPF_EM_USO, VERSAO_TERMOS, _dados_comuns, _texto, cpf_em_uso
-from routes.comum import erro, json_body, tratar_banco
-from routes.conta import _foto_data_url
+from routes.autenticacao import MSG_CPF_EM_USO, VERSAO_TERMOS, _dados_comuns, _texto, cpf_em_uso, registrar_cpf
+from routes.comum import (
+    avaliacao_dict,
+    avaliacoes_do_cliente,
+    erro,
+    foto_data_url,
+    json_body,
+    limites_meta_agua,
+    meta_agua_dict,
+    tratar_banco,
+)
 from security import papel_requerido
 from validators import idade_em_anos
 
@@ -156,36 +165,6 @@ def _salvar_avaliacao(id_cliente, avaliacao, medidas):
     return registro, medida
 
 
-def _decimal(valor):
-    return float(valor) if valor is not None else None
-
-
-def _avaliacao_dict(avaliacao, medida):
-    peso, altura = _decimal(avaliacao.peso), _decimal(avaliacao.altura)
-    dados = dict(
-        id=avaliacao.id_avaliacao,
-        data=avaliacao.data_avaliacao.isoformat() if avaliacao.data_avaliacao else None,
-        peso=peso,
-        altura=altura,
-        imc=round(peso / (altura / 100) ** 2, 1) if peso and altura else None,
-        observacoes=avaliacao.observacoes,
-    )
-    dados.update({campo: _decimal(getattr(medida, campo)) if medida else None for campo in LIMITES_MEDIDA})
-    return dados
-
-
-def avaliacoes_do_cliente(id_cliente):
-    """Histórico de avaliações do cliente, da mais recente para a mais antiga (usado também pelo próprio cliente)."""
-    avaliacoes = (
-        AvaliacaoNutricional.query.filter_by(id_cliente=id_cliente)
-        .order_by(AvaliacaoNutricional.data_avaliacao.desc(), AvaliacaoNutricional.id_avaliacao.desc())
-        .all()
-    )
-    ids = [a.id_avaliacao for a in avaliacoes]
-    medidas = {m.id_avaliacao: m for m in MedidaCorporal.query.filter(MedidaCorporal.id_avaliacao.in_(ids)).all()} if ids else {}
-    return [_avaliacao_dict(a, medidas.get(a.id_avaliacao)) for a in avaliacoes]
-
-
 @profissional_bp.get("/resumo")
 @papel_requerido("nutricionista")
 @tratar_banco
@@ -241,7 +220,7 @@ def fotos_dos_clientes():
         )
         .all()
     )
-    return jsonify(fotos={str(id_cliente): _foto_data_url(imagem) for id_cliente, imagem in fotos}), 200
+    return jsonify(fotos={str(id_cliente): foto_data_url(imagem) for id_cliente, imagem in fotos}), 200
 
 
 @profissional_bp.get("/clientes/<int:id_cliente>")
@@ -325,7 +304,12 @@ def cadastrar_cliente():
         senha=generate_password_hash(secrets.token_urlsafe(32)),
     )
     db.session.add(cliente)
-    db.session.flush()
+    try:
+        db.session.flush()
+        registrar_cpf(cpf, "cliente", cliente.id_cliente)
+    except IntegrityError:
+        db.session.rollback()  # CPF ou e-mail tomado por um cadastro simultâneo
+        return erro(MSG_CPF_EM_USO if cpf_em_uso(cpf) else "E-mail já cadastrado.", 409)
     db.session.add(Consentimento(tipo_usuario="cliente", id_usuario=cliente.id_cliente, versao_termos=VERSAO_TERMOS))
     _salvar_avaliacao(cliente.id_cliente, avaliacao, medidas)
     if anamnese:
@@ -356,15 +340,39 @@ def criar_avaliacao(id_cliente):
         return erro(str(exc), 400)
     registro, medida = _salvar_avaliacao(id_cliente, avaliacao, medidas)
     db.session.commit()
-    return jsonify(_avaliacao_dict(registro, medida)), 201
+    return jsonify(avaliacao_dict(registro, medida)), 201
 
 
 
-def meta_agua_dict(meta):
-    """Formato da meta de água devolvido ao profissional e ao cliente (None se não houver)."""
-    if not meta:
+def _litros_br(valor):
+    """Decimal('0.5') -> '0,5'; Decimal('10') -> '10' (para mensagens)."""
+    return format(valor.normalize(), "f").replace(".", ",")
+
+
+def _litros_meta(data):
+    """Valida o campo "litros" da meta de água de forma explícita.
+
+    Devolve um Decimal com 2 casas, ou None SOMENTE quando o JSON traz "litros": null (remover a meta).
+    Texto vazio ou só com espaços é erro: a meta nunca é apagada por engano.
+    """
+    if "litros" not in data:
+        raise ValueError("Informe o campo litros: um número, ou null para remover a meta.")
+    valor = data["litros"]
+    if valor is None:
         return None
-    return dict(litros=float(meta.litros), atualizado_em=meta.atualizado_em.isoformat() if meta.atualizado_em else None)
+    faixa = f"entre {_litros_br(META_AGUA_MINIMA)} e {_litros_br(META_AGUA_MAXIMA)} litros por dia"
+    if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
+        raise ValueError(f"A meta deve ser um número {faixa}.")
+    texto = str(valor).strip().replace(",", ".")
+    if not texto:
+        raise ValueError(f"Informe a meta em litros ({faixa}). Para remover a meta, envie null.")
+    try:
+        numero = Decimal(texto)
+    except InvalidOperation as exc:
+        raise ValueError(f"A meta deve ser um número {faixa}.") from exc
+    if not numero.is_finite() or not META_AGUA_MINIMA <= numero <= META_AGUA_MAXIMA:
+        raise ValueError(f"A meta deve ser um número {faixa}.")
+    return numero.quantize(Decimal("0.01"))
 
 
 @profissional_bp.get("/clientes/<int:id_cliente>/meta-agua")
@@ -373,7 +381,7 @@ def meta_agua_dict(meta):
 def obter_meta_agua(id_cliente):
     if not _meu_cliente(id_cliente):
         return erro("Cliente não encontrado.", 404)
-    return jsonify(meta=meta_agua_dict(db.session.get(MetaHidratacao, id_cliente))), 200
+    return jsonify(meta=meta_agua_dict(db.session.get(MetaHidratacao, id_cliente)), limites=limites_meta_agua()), 200
 
 
 @profissional_bp.put("/clientes/<int:id_cliente>/meta-agua")
@@ -384,13 +392,8 @@ def salvar_meta_agua(id_cliente):
     if not _meu_cliente(id_cliente):
         return erro("Cliente não encontrado.", 404)
     try:
-        data = json_body()
-        if "litros" not in data:
-            raise ValueError("Informe litros (número ou null para remover).")
-        litros = _numero(data, "litros", Decimal(str(META_AGUA_MINIMA)), Decimal(str(META_AGUA_MAXIMA)))
+        litros = _litros_meta(json_body())
     except ValueError as exc:
-        if "litros" in str(exc) and "Informe" not in str(exc):
-            exc = ValueError("A meta deve ser um número entre 0,5 e 10 litros por dia.")
         return erro(str(exc), 400)
 
     meta = db.session.get(MetaHidratacao, id_cliente)
@@ -398,7 +401,7 @@ def salvar_meta_agua(id_cliente):
         if meta:
             db.session.delete(meta)
             db.session.commit()
-        return jsonify(meta=None), 200
+        return jsonify(meta=None, limites=limites_meta_agua()), 200
     if meta:
         meta.litros = litros
         meta.id_nutricionista = g.usuario_id
@@ -406,4 +409,4 @@ def salvar_meta_agua(id_cliente):
         meta = MetaHidratacao(id_cliente=id_cliente, litros=litros, id_nutricionista=g.usuario_id)
         db.session.add(meta)
     db.session.commit()
-    return jsonify(meta=meta_agua_dict(meta)), 200
+    return jsonify(meta=meta_agua_dict(meta), limites=limites_meta_agua()), 200

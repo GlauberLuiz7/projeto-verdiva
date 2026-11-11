@@ -1,12 +1,25 @@
-"""Helpers compartilhados pelas rotas."""
+"""Helpers compartilhados pelas rotas.
 
+Serializers usados por mais de um blueprint ficam aqui (e não em um arquivo de rotas) para
+evitar que um blueprint importe outro e crie dependência circular.
+"""
+
+import base64
+from datetime import timezone
 from functools import wraps
 
 from flask import current_app, jsonify, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from extensions import db
-from models import Nutricionista
+from models import (
+    LIMITES_MEDIDA,
+    META_AGUA_MAXIMA,
+    META_AGUA_MINIMA,
+    AvaliacaoNutricional,
+    MedidaCorporal,
+    Nutricionista,
+)
 
 
 def erro(mensagem, status):
@@ -41,3 +54,57 @@ def buscar_nutricionista(id_nutricionista):
     if profissional is None or profissional.tipo_profissional != "nutricionista":
         return None
     return profissional
+
+
+
+# ---------------------------------------------------------------- serializers compartilhados
+
+def foto_data_url(imagem):
+    """Foto do avatar (bytes JPEG) como data URL, pronta para <img src>."""
+    return "data:image/jpeg;base64," + base64.b64encode(imagem).decode("ascii")
+
+
+def iso_utc(momento):
+    """datetime guardado em UTC sem fuso -> ISO 8601 com +00:00 (o navegador converte para o horário local)."""
+    return momento.replace(tzinfo=timezone.utc).isoformat() if momento else None
+
+
+def limites_meta_agua():
+    return dict(minimo=float(META_AGUA_MINIMA), maximo=float(META_AGUA_MAXIMA))
+
+
+def meta_agua_dict(meta):
+    """Meta de água devolvida ao profissional e ao cliente (None se não houver)."""
+    if not meta:
+        return None
+    return dict(litros=float(meta.litros), atualizado_em=iso_utc(meta.atualizado_em))
+
+
+def _decimal(valor):
+    return float(valor) if valor is not None else None
+
+
+def avaliacao_dict(avaliacao, medida):
+    peso, altura = _decimal(avaliacao.peso), _decimal(avaliacao.altura)
+    dados = dict(
+        id=avaliacao.id_avaliacao,
+        data=avaliacao.data_avaliacao.isoformat() if avaliacao.data_avaliacao else None,
+        peso=peso,
+        altura=altura,
+        imc=round(peso / (altura / 100) ** 2, 1) if peso and altura else None,
+        observacoes=avaliacao.observacoes,
+    )
+    dados.update({campo: _decimal(getattr(medida, campo)) if medida else None for campo in LIMITES_MEDIDA})
+    return dados
+
+
+def avaliacoes_do_cliente(id_cliente):
+    """Histórico de avaliações do cliente, da mais recente para a mais antiga (profissional e o próprio cliente)."""
+    avaliacoes = (
+        AvaliacaoNutricional.query.filter_by(id_cliente=id_cliente)
+        .order_by(AvaliacaoNutricional.data_avaliacao.desc(), AvaliacaoNutricional.id_avaliacao.desc())
+        .all()
+    )
+    ids = [a.id_avaliacao for a in avaliacoes]
+    medidas = {m.id_avaliacao: m for m in MedidaCorporal.query.filter(MedidaCorporal.id_avaliacao.in_(ids)).all()} if ids else {}
+    return [avaliacao_dict(a, medidas.get(a.id_avaliacao)) for a in avaliacoes]

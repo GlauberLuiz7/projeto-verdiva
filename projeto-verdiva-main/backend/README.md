@@ -4,7 +4,7 @@ Flask 3 + SQLAlchemy + JWT, conectado a um MySQL 8 **já criado por scripts SQL*
 
 ## 1. Banco de dados
 
-`sql/verdiva.sql` é o banco da Verdiva (28 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
+`sql/verdiva.sql` é o banco da Verdiva (29 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
 
 **Atenção: ele tem `DROP TABLE`, então importar apaga os dados das tabelas** (cadastros de teste, por exemplo). Exporte antes o que quiser guardar.
 
@@ -15,6 +15,25 @@ mysql -u root -p verdiva < backend/sql/verdiva.sql
 ```
 
 `sql/001_tabelas_seguranca_auth.sql` é um rascunho do logout com revogação do JWT, ainda não usado. Quando ele for implementado, as tabelas entram dentro do `verdiva.sql`.
+
+### Banco que já existe (produção): migrações incrementais
+
+Em um banco com dados, **nunca** importe o `verdiva.sql` (ele tem `DROP TABLE`). Rode as migrações em ordem; elas só acrescentam e podem ser repetidas sem efeito:
+
+| Arquivo | O que faz |
+|---|---|
+| `sql/002_foto_perfil_e_meta_hidratacao.sql` | Cria `foto_perfil` e `meta_hidratacao` (com FK para `cliente`), se não existirem. |
+| `sql/003_cpf_registro.sql` | Cria `cpf_registro` (um CPF por pessoa, cliente **ou** profissional) e copia os CPFs já cadastrados. A última consulta lista CPFs que já estavam repetidos entre as duas tabelas. |
+
+**Rode a 003 antes de publicar a API que usa `cpf_registro`**: sem a tabela, os cadastros novos respondem 503.
+
+```powershell
+mysql -h <host> -u <usuario> -p <banco> < backend/sql/002_foto_perfil_e_meta_hidratacao.sql
+mysql -h <host> -u <usuario> -p <banco> < backend/sql/003_cpf_registro.sql
+python scripts/verificar_banco.py   # deve terminar com TUDO CERTO
+```
+
+No Workbench: selecione o schema, abra o arquivo e execute tudo.
 
 **Só falta a tabela de recuperação de senha e não quer apagar seus dados?** Em vez de reimportar tudo, rode no Workbench apenas o bloco `CREATE TABLE auth_password_reset_code` que está no `verdiva.sql`.
 

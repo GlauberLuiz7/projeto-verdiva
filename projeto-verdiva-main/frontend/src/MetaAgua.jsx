@@ -1,12 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { listarAvaliacoes, obterMetaAguaCliente, obterMinhaMetaAgua, salvarMetaAguaCliente } from './api.js';
 import { formatarData } from './components.jsx';
 
 const ML_POR_KG = 35; // referência usual de hidratação para adultos
 const COPO_ML = 250;
+// Só usados até a API responder: os limites valem o que o backend enviar (META_AGUA_MINIMA/MAXIMA).
+const LIMITES_PADRAO = { minimo: 0.5, maximo: 10 };
 
+/** 2.5 -> "2,5"; 10 -> "10". Usado na tela, nas mensagens e para preencher o campo. */
 export function formatarLitros(litros) {
-  return Number(litros).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  return Number(litros).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 2, useGrouping: false });
+}
+
+/** "2,5" ou "2.5" -> 2.5; texto vazio ou inválido -> null. */
+function lerLitros(texto) {
+  const limpo = String(texto).trim().replace(',', '.');
+  const numero = Number(limpo);
+  return limpo && Number.isFinite(numero) ? numero : null;
+}
+
+function mensagemFaixa(limites) {
+  return `A meta deve ser um número entre ${formatarLitros(limites.minimo)} e ${formatarLitros(limites.maximo)} litros por dia.`;
 }
 
 function IconeGota() {
@@ -55,38 +69,61 @@ export function MetaAguaCliente() {
   );
 }
 
-/** Perfil do cliente (área do profissional): define ou remove a meta diária de água. */
+/**
+ * Perfil do cliente (área do profissional): define ou remove a meta diária de água.
+ * situacao: 'carregando' | 'pronta' | 'erro'. Com 'erro' NÃO mostramos "nenhuma meta" nem
+ * deixamos editar: a meta pode existir e só não foi carregada (salvar por cima a apagaria).
+ */
 export function MetaAguaEditor({ idCliente }) {
+  const [situacao, setSituacao] = useState('carregando');
+  const [erroCarga, setErroCarga] = useState('');
   const [meta, setMeta] = useState(null);
-  const [carregado, setCarregado] = useState(false);
+  const [limites, setLimites] = useState(LIMITES_PADRAO);
   const [editando, setEditando] = useState(false);
   const [valor, setValor] = useState('');
-  const [sugestao, setSugestao] = useState(null);
+  const [peso, setPeso] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
 
+  const carregar = useCallback(() => {
+    let ativo = true;
+    setSituacao('carregando');
+    setErroCarga('');
+    obterMetaAguaCliente(idCliente)
+      .then((resposta) => {
+        if (!ativo) return;
+        setMeta(resposta.meta);
+        if (resposta.limites) setLimites(resposta.limites);
+        setSituacao('pronta');
+      })
+      .catch((requestError) => {
+        if (!ativo) return;
+        setErroCarga(requestError.message);
+        setEditando(false);
+        setSituacao('erro');
+      });
+    return () => { ativo = false; };
+  }, [idCliente]);
+
+  useEffect(() => carregar(), [carregar]);
+
+  // Peso da avaliação mais recente, para sugerir a meta (35 ml por kg). Se falhar, só não há sugestão.
   useEffect(() => {
     let ativo = true;
-    setCarregado(false);
-    obterMetaAguaCliente(idCliente)
-      .then((atual) => { if (ativo) { setMeta(atual); setCarregado(true); } })
-      .catch((requestError) => { if (ativo) { setErro(requestError.message); setCarregado(true); } });
-    // Sugestão a partir do peso da avaliação mais recente (35 ml por kg).
     listarAvaliacoes(idCliente)
-      .then((avaliacoes) => {
-        const peso = avaliacoes.find((a) => a.peso)?.peso;
-        if (ativo && peso) {
-          const litros = Math.min(10, Math.max(0.5, Math.round((peso * ML_POR_KG) / 100) / 10));
-          setSugestao({ litros, peso });
-        }
-      })
+      .then((avaliacoes) => { if (ativo) setPeso(avaliacoes.find((a) => a.peso)?.peso ?? null); })
       .catch(() => {});
     return () => { ativo = false; };
   }, [idCliente]);
 
+  const sugestao = peso
+    ? Math.min(limites.maximo, Math.max(limites.minimo, Math.round((peso * ML_POR_KG) / 100) / 10))
+    : null;
+
   function abrirEdicao() {
     setErro('');
-    setValor(meta ? String(meta.litros).replace('.', ',') : sugestao ? String(sugestao.litros).replace('.', ',') : '');
+    const inicial = meta ? meta.litros : sugestao;
+    setValor(inicial != null ? formatarLitros(inicial) : '');
     setEditando(true);
   }
 
@@ -94,8 +131,9 @@ export function MetaAguaEditor({ idCliente }) {
     setErro('');
     setSalvando(true);
     try {
-      const nova = await salvarMetaAguaCliente(idCliente, litros);
-      setMeta(nova);
+      const resposta = await salvarMetaAguaCliente(idCliente, litros);
+      setMeta(resposta.meta);
+      if (resposta.limites) setLimites(resposta.limites);
       setEditando(false);
     } catch (requestError) {
       setErro(requestError.message);
@@ -106,15 +144,15 @@ export function MetaAguaEditor({ idCliente }) {
 
   function enviar(event) {
     event.preventDefault();
-    const litros = Number(String(valor).replace(',', '.'));
-    if (!Number.isFinite(litros) || litros < 0.5 || litros > 10) {
-      setErro('A meta deve ser um número entre 0,5 e 10 litros por dia.');
+    const litros = lerLitros(valor);
+    if (litros === null || litros < limites.minimo || litros > limites.maximo) {
+      setErro(mensagemFaixa(limites));
       return;
     }
     salvar(litros);
   }
 
-  if (!carregado) return null;
+  if (situacao === 'carregando') return null;
 
   return (
     <section className="panel water-panel water-editor">
@@ -122,21 +160,29 @@ export function MetaAguaEditor({ idCliente }) {
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="water-editor-head">
           <h3>Meta diária de água</h3>
-          {!editando && (
+          {situacao === 'pronta' && !editando && (
             <button className="link-action" type="button" onClick={abrirEdicao}>{meta ? 'Alterar' : 'Definir meta'}</button>
           )}
         </div>
-        {!editando && (
+
+        {situacao === 'erro' && (
+          <div className="form-message error water-load-error" role="alert">
+            <span>Não foi possível carregar a meta de água. {erroCarga}</span>
+            <button className="text-button" type="button" onClick={carregar}>Tentar novamente</button>
+          </div>
+        )}
+
+        {situacao === 'pronta' && !editando && (
           <p className="water-detail">
             {meta
               ? <><strong className="water-inline">{formatarLitros(meta.litros)} L por dia</strong> · aparece na tela inicial do cliente</>
               : 'Nenhuma meta definida. O cliente verá a meta na tela inicial dele.'}
           </p>
         )}
-        {editando && (
+        {situacao === 'pronta' && editando && (
           <form className="inline-form water-form" onSubmit={enviar}>
             <div className="field">
-              <label htmlFor="meta-agua-litros">Litros por dia</label>
+              <label htmlFor="meta-agua-litros">Litros por dia ({formatarLitros(limites.minimo)} a {formatarLitros(limites.maximo)})</label>
               <input id="meta-agua-litros" inputMode="decimal" placeholder="Ex.: 2,5" value={valor} onChange={(event) => setValor(event.target.value)} autoFocus required />
             </div>
             <button className="btn btn-primary btn-inline" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
@@ -144,10 +190,10 @@ export function MetaAguaEditor({ idCliente }) {
             <button className="btn btn-ghost" type="button" disabled={salvando} onClick={() => { setEditando(false); setErro(''); }}>Cancelar</button>
           </form>
         )}
-        {editando && sugestao && (
+        {situacao === 'pronta' && editando && sugestao != null && (
           <p className="water-detail" style={{ marginTop: 10 }}>
-            Sugestão: {formatarLitros(sugestao.litros)} L ({ML_POR_KG} ml × {formatarLitros(sugestao.peso)} kg da última avaliação).{' '}
-            <button className="text-button" type="button" onClick={() => setValor(String(sugestao.litros).replace('.', ','))}>Usar sugestão</button>
+            Sugestão: {formatarLitros(sugestao)} L ({ML_POR_KG} ml × {formatarLitros(peso)} kg da última avaliação).{' '}
+            <button className="text-button" type="button" onClick={() => setValor(formatarLitros(sugestao))}>Usar sugestão</button>
           </p>
         )}
         {erro && <p className="form-message error" role="alert" style={{ marginTop: 10, marginBottom: 0 }}>{erro}</p>}

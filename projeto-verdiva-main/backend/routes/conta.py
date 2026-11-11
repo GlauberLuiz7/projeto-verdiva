@@ -19,9 +19,9 @@ from sqlalchemy.exc import IntegrityError
 
 from extensions import db
 from models import Cliente, FotoPerfil, Nutricionista
-from routes.autenticacao import EMAIL_RE, MSG_CPF_EM_USO, _senha_confere, _texto, cpf_em_uso
+from routes.autenticacao import EMAIL_RE, MSG_CPF_EM_USO, _senha_confere, _texto, cpf_em_uso, registrar_cpf
 from validators import cpf_valido, normalizar_crn
-from routes.comum import erro, json_body, tratar_banco
+from routes.comum import erro, foto_data_url, json_body, tratar_banco
 from security import papel_requerido
 
 conta_bp = Blueprint("conta", __name__, url_prefix="/conta")
@@ -153,16 +153,16 @@ def editar_conta():
     for campo, valor in novos.items():
         setattr(usuario, campo, valor)
     try:
+        if "cpf" in novos:
+            registrar_cpf(novos["cpf"], g.tipo_usuario, g.usuario_id)
         db.session.commit()
     except IntegrityError:
         db.session.rollback()
         current_app.logger.warning("Edição de conta recusada por restrição do banco", exc_info=True)
+        if "cpf" in novos and cpf_em_uso(novos["cpf"], ignorar=(modelo, g.usuario_id)):
+            return erro(MSG_CPF_EM_USO, 409)
         return erro("Os dados conflitam com outra conta já cadastrada.", 409)
     return jsonify(_conta_dict(usuario)), 200
-
-
-def _foto_data_url(imagem):
-    return "data:image/jpeg;base64," + base64.b64encode(imagem).decode("ascii")
 
 
 def _foto_logada():
@@ -174,7 +174,7 @@ def _foto_logada():
 @tratar_banco
 def obter_foto():
     foto = _foto_logada()
-    return jsonify(foto=_foto_data_url(foto.imagem) if foto else None), 200
+    return jsonify(foto=foto_data_url(foto.imagem) if foto else None), 200
 
 
 @conta_bp.put("/foto")
@@ -204,7 +204,7 @@ def salvar_foto():
     else:
         db.session.add(FotoPerfil(tipo_usuario=g.tipo_usuario, id_usuario=g.usuario_id, imagem=imagem))
     db.session.commit()
-    return jsonify(foto=_foto_data_url(imagem)), 200
+    return jsonify(foto=foto_data_url(imagem)), 200
 
 
 @conta_bp.delete("/foto")

@@ -1036,5 +1036,107 @@ def test_meta_de_agua_definida_pelo_nutricionista(client):
     assert client.put(url, headers=headers_cliente, json={"litros": 1}).status_code == 403
     assert client.get("/cliente/meta-agua", headers=headers_cliente).json["meta"]["litros"] == 3.0
 
-    assert client.put(url, headers=headers_nutri, json={"litros": None}).json == {"meta": None}
+    removida = client.put(url, headers=headers_nutri, json={"litros": None}).json
+    assert removida["meta"] is None and removida["limites"] == {"minimo": 0.5, "maximo": 10.0}
     assert client.get("/cliente/meta-agua", headers=headers_cliente).json == {"meta": None}
+
+
+
+# ---------------------------------------------------------------- correções da revisão (meta de água e CPF)
+def _cliente_com_meta(client):
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    id_cliente, headers_cliente = criar_cliente_logado(client, id_nutricionista=id_nutri)
+    url = f"/profissional/clientes/{id_cliente}/meta-agua"
+    assert client.put(url, headers=headers_nutri, json={"litros": 2}).status_code == 200
+    return url, headers_nutri, headers_cliente
+
+
+def test_meta_de_agua_so_e_removida_com_null(client):
+    url, headers_nutri, headers_cliente = _cliente_com_meta(client)
+    for vazio in ("", "   ", "\t"):
+        r = client.put(url, headers=headers_nutri, json={"litros": vazio})
+        assert r.status_code == 400 and "null" in r.json["erro"]
+    # A meta continua lá depois das tentativas com texto vazio.
+    assert client.get("/cliente/meta-agua", headers=headers_cliente).json["meta"]["litros"] == 2.0
+    assert client.put(url, headers=headers_nutri, json={"litros": None}).json["meta"] is None
+    assert client.get("/cliente/meta-agua", headers=headers_cliente).json["meta"] is None
+
+
+def test_meta_de_agua_mensagens_vem_dos_limites(client, monkeypatch):
+    from decimal import Decimal
+
+    import routes.comum as comum
+    import routes.profissional as profissional
+
+    url, headers_nutri, _ = _cliente_com_meta(client)
+    assert client.put(url, headers=headers_nutri, json={"litros": 0.49}).json["erro"] == "A meta deve ser um número entre 0,5 e 10 litros por dia."
+    assert client.put(url, headers=headers_nutri, json={"litros": 10.01}).status_code == 400
+    assert client.put(url, headers=headers_nutri, json={"litros": "0,5"}).json["meta"]["litros"] == 0.5
+    assert client.put(url, headers=headers_nutri, json={"litros": 10}).json["meta"]["litros"] == 10.0
+    assert client.put(url, headers=headers_nutri, json={"litros": [1]}).status_code == 400
+    # Mudar as constantes muda a validação, a mensagem e os limites devolvidos, sem tocar em texto.
+    monkeypatch.setattr(profissional, "META_AGUA_MAXIMA", Decimal("8"))
+    monkeypatch.setattr(comum, "META_AGUA_MAXIMA", Decimal("8"))
+    r = client.put(url, headers=headers_nutri, json={"litros": 9})
+    assert r.status_code == 400 and r.json["erro"] == "A meta deve ser um número entre 0,5 e 8 litros por dia."
+    assert client.get(url, headers=headers_nutri).json["limites"] == {"minimo": 0.5, "maximo": 8.0}
+
+
+def test_meta_de_agua_data_em_utc_com_fuso(client):
+    from datetime import datetime, timedelta, timezone
+
+    url, headers_nutri, headers_cliente = _cliente_com_meta(client)
+    texto = client.get("/cliente/meta-agua", headers=headers_cliente).json["meta"]["atualizado_em"]
+    assert texto.endswith("+00:00")
+    momento = datetime.fromisoformat(texto)
+    assert abs(datetime.now(timezone.utc) - momento) < timedelta(minutes=2)
+
+
+def test_meta_de_agua_banco_fora_do_ar_responde_503(client, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    url, headers_nutri, headers_cliente = _cliente_com_meta(client)
+
+    def falha(*_args, **_kwargs):
+        raise OperationalError("SELECT", {}, Exception("conexão perdida"))
+
+    monkeypatch.setattr(db.session, "get", falha)
+    assert client.get(url, headers=headers_nutri).status_code in (404, 503)
+    r = client.get("/cliente/meta-agua", headers=headers_cliente)
+    assert r.status_code == 503 and "banco" in r.json["erro"]
+
+
+def test_cpf_unico_garantido_pelo_banco_mesmo_em_concorrencia(client, monkeypatch):
+    """Simula duas requisições simultâneas: a consulta prévia "não vê" o outro cadastro."""
+    import routes.autenticacao as autenticacao
+    import routes.profissional as profissional
+    from models import CpfRegistro
+
+    cadastrar(client, "cliente", cliente_json())
+    monkeypatch.setattr(autenticacao, "cpf_em_uso", lambda *_a, **_k: False)
+    monkeypatch.setattr(profissional, "cpf_em_uso", lambda *_a, **_k: False)
+
+    r = client.post("/auth/cadastro/nutricionista", json=nutricionista_json(cpf=CPF_ANA))
+    assert r.status_code == 409 and r.json["erro"] == autenticacao.MSG_CPF_EM_USO
+    # Nada ficou pela metade: o nutricionista não foi gravado.
+    assert Nutricionista.query.count() == 0
+    assert CpfRegistro.query.count() == 1
+
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    novo = dict(cliente_json(cpf=CPF_BRUNO, email="outra@example.com"), avaliacao={"peso": 70, "altura": 170})
+    r = client.post("/profissional/clientes", headers=headers_nutri, json=novo)
+    assert r.status_code == 409
+    assert Cliente.query.count() == 1
+
+
+def test_troca_de_cpf_atualiza_o_registro_global(client):
+    from models import CpfRegistro
+
+    id_cliente, headers = criar_cliente_logado(client)
+    assert client.patch("/conta", headers=headers, json={"cpf": CPF_CARLA}).status_code == 200
+    registro = CpfRegistro.query.filter_by(tipo_usuario="cliente", id_usuario=id_cliente).one()
+    assert registro.cpf == CPF_CARLA and CpfRegistro.query.count() == 1
+    # O CPF antigo ficou livre e pode ser usado por outra pessoa.
+    assert client.post("/auth/cadastro/nutricionista", json=nutricionista_json(cpf=CPF_ANA)).status_code == 201
+    # E o novo não pode ser usado por ninguém.
+    assert client.post("/auth/cadastro/nutricionista", json=nutricionista_json(cpf=CPF_CARLA, email="x@example.com", crn="CRN-3 77777")).status_code == 409

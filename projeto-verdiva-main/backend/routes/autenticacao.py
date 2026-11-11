@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from extensions import db
-from models import Cliente, Consentimento, Nutricionista
+from models import Cliente, Consentimento, CpfRegistro, Nutricionista
 from routes.comum import buscar_nutricionista
 from validators import cpf_valido, validar_perfil_profissional
 
@@ -70,6 +70,8 @@ def cpf_em_uso(cpf, ignorar=None):
 
     Uma mesma pessoa não pode ter conta de cliente e de profissional com o mesmo CPF.
     ignorar=(Modelo, id) desconsidera a própria conta (edição de dados).
+    Esta consulta só dá a resposta rápida e amigável; quem GARANTE a regra, inclusive com
+    cadastros simultâneos, é registrar_cpf() (chave primária da tabela cpf_registro).
     """
     for modelo, coluna_id in ((Cliente, Cliente.id_cliente), (Nutricionista, Nutricionista.id_nutricionista)):
         consulta = modelo.query.filter(modelo.cpf == cpf)
@@ -78,6 +80,21 @@ def cpf_em_uso(cpf, ignorar=None):
         if consulta.first():
             return True
     return False
+
+
+def registrar_cpf(cpf, tipo_usuario, id_usuario):
+    """Grava (ou atualiza) o CPF da conta no registro global, dentro da transação atual.
+
+    O CPF é a chave primária de cpf_registro: se outra conta (de qualquer tipo) já usa o CPF,
+    o flush levanta IntegrityError, mesmo que as duas requisições tenham chegado ao mesmo tempo.
+    Quem chama deve fazer rollback e responder 409 (MSG_CPF_EM_USO).
+    """
+    registro = CpfRegistro.query.filter_by(tipo_usuario=tipo_usuario, id_usuario=id_usuario).first()
+    if registro is None:
+        db.session.add(CpfRegistro(cpf=cpf, tipo_usuario=tipo_usuario, id_usuario=id_usuario))
+    elif registro.cpf != cpf:
+        registro.cpf = cpf
+    db.session.flush()
 
 
 def _json_body():
@@ -136,6 +153,11 @@ def _cadastrar(tipo):
         db.session.add(usuario)
         db.session.flush()  # gera o ID para registrar o consentimento na mesma transação
         novo_id = getattr(usuario, f"id_{tipo}")
+        try:
+            registrar_cpf(cpf, tipo, novo_id)
+        except IntegrityError:
+            db.session.rollback()  # desfaz também a conta recém-inserida
+            return _erro(MSG_CPF_EM_USO, 409)
         db.session.add(Consentimento(tipo_usuario=tipo, id_usuario=novo_id, versao_termos=VERSAO_TERMOS))
         db.session.commit()
         return jsonify(mensagem="Cadastro realizado.", id=novo_id), 201

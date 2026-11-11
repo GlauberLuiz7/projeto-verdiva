@@ -4,8 +4,7 @@ from flask import Blueprint, g, jsonify
 
 from extensions import db
 from models import Cliente, MetaHidratacao
-from routes.comum import buscar_nutricionista, erro, json_body, tratar_banco
-from routes.profissional import avaliacoes_do_cliente, meta_agua_dict
+from routes.comum import avaliacoes_do_cliente, buscar_nutricionista, erro, json_body, meta_agua_dict, tratar_banco
 from security import papel_requerido
 
 cliente_bp = Blueprint("cliente", __name__, url_prefix="/cliente")

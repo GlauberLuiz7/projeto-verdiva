@@ -5,6 +5,7 @@ from models.anamnese import CAMPOS_ANAMNESE, AnamneseNutricional
 from models.avaliacao import LIMITES_AVALIACAO, LIMITES_MEDIDA, AvaliacaoNutricional, MedidaCorporal
 from models.cliente import Cliente
 from models.consentimento import Consentimento
+from models.cpf_registro import CpfRegistro
 from models.foto_perfil import FotoPerfil
 from models.meta_hidratacao import META_AGUA_MAXIMA, META_AGUA_MINIMA, MetaHidratacao
 from models.nutricionista import Nutricionista
@@ -23,6 +24,7 @@ __all__ = [
     "CodigoRecuperacaoSenha",
     "CodigoVinculoCliente",
     "Consentimento",
+    "CpfRegistro",
     "FonteAlimento",
     "FotoPerfil",
     "HistoricoAlimentar",

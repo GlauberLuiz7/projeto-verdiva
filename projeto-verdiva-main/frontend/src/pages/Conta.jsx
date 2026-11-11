@@ -136,7 +136,7 @@ function MeusDados() {
       email: form.email,
       telefone: form.telefone,
       data_nascimento: form.data_nascimento,
-      cpf: form.cpf.replace(/D/g, ''),
+      cpf: form.cpf.replace(/\D/g, ''), // só os 11 dígitos (a máscara fica só na tela)
     };
     if (ehCliente) Object.assign(dados, { sexo: form.sexo, atividade: form.atividade });
     if (temCrn) dados.crn = form.crn;

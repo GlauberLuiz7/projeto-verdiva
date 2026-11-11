@@ -1,4 +1,4 @@
- import { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { buscarNutricionistaPorCrn } from './api.js';
 import { useAuth } from './context.jsx';
 
@@ -141,7 +141,9 @@ export function formatarData(iso) {
   // "AAAA-MM-DD" sozinho seria lido como meia-noite UTC (o dia anterior no Brasil).
   const soData = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (soData) return `${soData[3]}/${soData[2]}/${soData[1]}`;
-  return new Date(iso).toLocaleDateString('pt-BR');
+  // Data/hora com fuso (ex.: "2026-11-11T01:30:00+00:00"): mostra o dia no horário de Brasília,
+  // não no fuso do navegador nem em UTC (01:30 UTC ainda é dia 10 em Brasília).
+  return new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }
 
 // Mantém só os dígitos do CPF e formata como 000.000.000-00 enquanto digita.

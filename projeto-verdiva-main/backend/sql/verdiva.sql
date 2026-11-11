@@ -18,6 +18,8 @@
 --     alimento unico por (id_fonte, codigo_fonte). Dados da TACO: scripts/importar_taco.py
 --   * tabela foto_perfil (foto do avatar de cliente e nutricionista, JPEG pequeno)
 --   * tabela meta_hidratacao (meta diaria de agua do cliente, definida pelo profissional)
+--   * tabela cpf_registro (um CPF por pessoa: cliente OU profissional; ver sql/003_cpf_registro.sql)
+--   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql e sql/003_*.sql.
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -387,6 +389,31 @@ CREATE TABLE `consulta` (
 LOCK TABLES `consulta` WRITE;
 /*!40000 ALTER TABLE `consulta` DISABLE KEYS */;
 /*!40000 ALTER TABLE `consulta` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `cpf_registro`
+--
+
+DROP TABLE IF EXISTS `cpf_registro`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cpf_registro` (
+  `cpf` varchar(11) NOT NULL,
+  `tipo_usuario` enum('cliente','nutricionista') NOT NULL,
+  `id_usuario` int NOT NULL,
+  PRIMARY KEY (`cpf`),
+  UNIQUE KEY `uq_cpf_registro_usuario` (`tipo_usuario`,`id_usuario`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `cpf_registro`
+--
+
+LOCK TABLES `cpf_registro` WRITE;
+/*!40000 ALTER TABLE `cpf_registro` DISABLE KEYS */;
+/*!40000 ALTER TABLE `cpf_registro` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

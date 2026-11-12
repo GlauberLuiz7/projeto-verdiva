@@ -235,7 +235,8 @@ def test_estudante_nao_aparece_nem_recebe_cliente(client):
     del estudante["crn"]
     id_estudante = cadastrar(client, "nutricionista", estudante)
 
-    nomes = [n["id"] for n in client.get("/nutricionistas").json["nutricionistas"]]
+    # Só dá para achar o profissional pelo CRN; estudante não tem CRN e não aparece.
+    nomes = [n["id"] for n in client.get("/nutricionistas", query_string={"crn": "CRN-3/12345"}).json["nutricionistas"]]
     assert nomes == [id_nutri]
 
     # No cadastro do cliente e no vínculo posterior, estudante é tratado como inexistente.
@@ -251,12 +252,19 @@ def test_estudante_nao_aparece_nem_recebe_cliente(client):
 # ---------------------------------------------------- vínculo cliente-nutricionista
 
 
-def test_lista_publica_de_nutricionistas_nao_vaza_dados_sensiveis(client):
+def test_busca_por_crn_nao_vaza_dados_sensiveis(client):
     cadastrar(client, "nutricionista", nutricionista_json())
-    resposta = client.get("/nutricionistas")
+    resposta = client.get("/nutricionistas", query_string={"crn": "CRN-3/12345"})
     assert resposta.status_code == 200
     item = resposta.json["nutricionistas"][0]
     assert set(item) == {"id", "nome", "crn"}
+
+
+def test_nao_existe_lista_publica_de_nutricionistas(client):
+    cadastrar(client, "nutricionista", nutricionista_json())
+    for rota in ("/nutricionistas", "/nutricionistas?crn=", "/nutricionistas?crn=%20%20"):
+        resposta = client.get(rota)
+        assert resposta.status_code == 400 and "CRN" in resposta.json["erro"]
 
 
 def test_cliente_vincula_e_desvincula_nutricionista(client):
@@ -540,8 +548,8 @@ def test_estudante_cadastra_cliente_e_cliente_nao_cadastra(client):
     assert [c["id"] for c in lista] == [id_cliente]
     assert client.get(f"/profissional/clientes/{id_cliente}/avaliacoes", headers=headers_estudante).status_code == 200
 
-    # O estudante continua fora da lista pública em que o cliente escolhe o profissional.
-    assert client.get("/nutricionistas").json["nutricionistas"] == []
+    # Não há lista pública: o estudante (sem CRN) não pode ser encontrado pelo cliente.
+    assert client.get("/nutricionistas").status_code == 400
 
 
 def test_nova_avaliacao_entra_no_historico_e_respeita_vinculo(client):

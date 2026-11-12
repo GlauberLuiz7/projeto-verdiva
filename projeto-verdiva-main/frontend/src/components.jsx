@@ -3,10 +3,12 @@ import { buscarNutricionistaPorCrn } from './api.js';
 import { useAuth } from './context.jsx';
 
 /**
- * Campo "informe o CRN do seu nutricionista". Fica dentro de outros formulários, por isso
- * Enter e o botão buscam em vez de enviar o formulário. Chama onEncontrar(nutricionista).
+ * Campo "CRN do seu nutricionista": é a ÚNICA forma de o cliente achar um profissional (não há lista
+ * pública). Fica dentro de outros formulários, por isso Enter e o botão buscam em vez de enviar o
+ * formulário. Chama onEncontrar(nutricionista) ao achar e onEncontrar(null) quando a escolha deixa
+ * de valer (CRN não encontrado ou alterado depois da busca).
  */
-export function BuscaCrn({ onEncontrar, id = 'busca-crn' }) {
+export function BuscaCrn({ onEncontrar, id = 'busca-crn', rotulo = 'CRN do seu nutricionista', dica = '' }) {
   const [crn, setCrn] = useState('');
   const [estado, setEstado] = useState({ buscando: false, erro: '', achado: null });
 
@@ -17,25 +19,33 @@ export function BuscaCrn({ onEncontrar, id = 'busca-crn' }) {
       const nutricionista = await buscarNutricionistaPorCrn(crn.trim());
       if (!nutricionista) {
         setEstado({ buscando: false, erro: 'Nenhum nutricionista com esse CRN está cadastrado na Verdiva.', achado: null });
+        onEncontrar(null);
         return;
       }
       setEstado({ buscando: false, erro: '', achado: nutricionista });
       onEncontrar(nutricionista);
     } catch (requestError) {
       setEstado({ buscando: false, erro: requestError.message, achado: null });
+      onEncontrar(null);
     }
   }
 
   return (
     <div className="field">
-      <label htmlFor={id}>Ou informe o CRN do seu nutricionista</label>
+      <label htmlFor={id}>{rotulo}</label>
       <div style={{ display: 'flex', gap: 8 }}>
         <input
           id={id}
           placeholder="CRN-3/12345"
           maxLength="20"
           value={crn}
-          onChange={(event) => setCrn(event.target.value)}
+          onChange={(event) => {
+            setCrn(event.target.value);
+            if (estado.achado) { // mudou o CRN depois de achar: a escolha anterior não vale mais
+              setEstado({ buscando: false, erro: '', achado: null });
+              onEncontrar(null);
+            }
+          }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
@@ -53,6 +63,7 @@ export function BuscaCrn({ onEncontrar, id = 'busca-crn' }) {
           Encontrado: <strong>{estado.achado.nome}</strong> · {estado.achado.crn}. Ele já ficou selecionado.
         </p>
       )}
+      {dica && !estado.achado && <p className="field-hint">{dica}</p>}
     </div>
   );
 }

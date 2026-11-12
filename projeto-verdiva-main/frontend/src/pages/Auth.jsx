@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  listarNutricionistas,
   pedirCodigoRecuperacao,
   redefinirSenha,
   registerUser,
@@ -93,16 +92,7 @@ export function Registration() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [nutricionistas, setNutricionistas] = useState([]);
-  const [nutriId, setNutriId] = useState(''); // escolhido na lista ou encontrado pelo CRN
-
-  useEffect(() => {
-    let ativo = true;
-    listarNutricionistas()
-      .then((lista) => { if (ativo) setNutricionistas(lista); })
-      .catch(() => {}); // a escolha é opcional; o cadastro funciona sem a lista
-    return () => { ativo = false; };
-  }, []);
+  const [nutriId, setNutriId] = useState(''); // encontrado pelo CRN (opcional; pode vincular depois no painel)
 
   function trocarPapel(novoPapel) {
     setRole(novoPapel);
@@ -210,14 +200,12 @@ export function Registration() {
                 </select>
               </div>
               <div className="field"><label htmlFor="register-activity">Pratica atividade física?</label><select id="register-activity" name="atividade" defaultValue="Sim" required><option value="Sim">Sim</option><option value="Não">Não</option></select></div>
-              <div className="field">
-                <label htmlFor="register-nutri">Nutricionista (opcional)</label>
-                <select id="register-nutri" name="id_nutricionista" value={nutriId} onChange={(event) => setNutriId(event.target.value)}>
-                  <option value="">Escolher depois</option>
-                  {nutricionistas.map((n) => <option key={n.id} value={n.id}>{n.nome} · {n.crn}</option>)}
-                </select>
-              </div>
-              <BuscaCrn id="register-crn-nutri" onEncontrar={(n) => setNutriId(String(n.id))} />
+              <BuscaCrn
+                id="register-crn-nutri"
+                rotulo="CRN do seu nutricionista (opcional)"
+                dica="Ainda não tem o CRN? Sem problema: crie a conta e informe depois, no seu painel."
+                onEncontrar={(n) => setNutriId(n ? String(n.id) : '')}
+              />
             </>
           )}
           <div className="field"><label htmlFor="register-password">Senha (mínimo 8 caracteres)</label><input id="register-password" name="senha" type="password" minLength="8" autoComplete="new-password" required /></div>

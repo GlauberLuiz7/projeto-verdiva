@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apagarRefeicao, listarMinhasAvaliacoes, listarNutricionistas, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
+import { apagarRefeicao, listarMinhasAvaliacoes, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
 import { Avatar, BotaoMenu, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { Link, useAuth } from '../context.jsx';
 import { useCarregar } from '../hooks.js';
@@ -52,25 +52,21 @@ export function ClientLayout({ current, children }) {
 function NutricionistaPanel() {
   const { user, refreshUser } = useAuth();
   const [editando, setEditando] = useState(false);
-  const [escolha, setEscolha] = useState('');
+  const [encontrado, setEncontrado] = useState(null); // achado pelo CRN, ainda não vinculado
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
   const atual = user?.nutricionista;
   const mostrarFormulario = !atual || editando;
-  const { carregando, erro: erroLista, dados: lista } = useCarregar(
-    () => (mostrarFormulario ? listarNutricionistas() : Promise.resolve([])),
-    [mostrarFormulario],
-  );
 
-  async function salvar(event) {
-    event.preventDefault();
+  async function vincular(idNutricionista) {
+    if (idNutricionista === null && !window.confirm('Remover o vínculo com seu nutricionista? Ele deixa de ver seu acompanhamento.')) return;
     setErro('');
     setSalvando(true);
     try {
-      await vincularNutricionista(escolha ? Number(escolha) : null);
+      await vincularNutricionista(idNutricionista);
       await refreshUser();
       setEditando(false);
-      setEscolha('');
+      setEncontrado(null);
     } catch (requestError) {
       setErro(requestError.message);
     } finally {
@@ -89,27 +85,22 @@ function NutricionistaPanel() {
       )}
       {mostrarFormulario && (
         <>
-          {!atual && <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginBottom: 16 }}>Escolha o profissional que vai acompanhar você. Ele passa a ver seus dados de acompanhamento.</p>}
-          <ErrorMessage>{erroLista || erro}</ErrorMessage>
-          {carregando && !lista && <Loading />}
-          {lista && lista.length === 0 && <p style={{ color: 'var(--text-muted)', fontSize: 13.5 }}>Ainda não há nutricionistas cadastrados na plataforma.</p>}
-          {lista && lista.length > 0 && (
-            <form className="inline-form" onSubmit={salvar}>
-              <div className="field">
-                <label htmlFor="escolha-nutri">Nutricionista</label>
-                <select id="escolha-nutri" value={escolha} onChange={(event) => setEscolha(event.target.value)} required={!atual}>
-                  <option value="">{atual ? 'Remover vínculo' : 'Selecione'}</option>
-                  {lista.map((n) => <option key={n.id} value={n.id}>{n.nome} · {n.crn}</option>)}
-                </select>
-              </div>
-              <button className="btn btn-primary btn-inline" type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</button>
-              {atual && <button className="btn btn-ghost" type="button" onClick={() => setEditando(false)}>Cancelar</button>}
-            </form>
-          )}
-          {lista && lista.length > 0 && (
-            <div style={{ marginTop: 16 }}>
-              <BuscaCrn id="painel-crn-nutri" onEncontrar={(n) => setEscolha(String(n.id))} />
-              {escolha && <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Clique em “Salvar” para confirmar.</p>}
+          <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginBottom: 16 }}>
+            {atual
+              ? 'Informe o CRN do novo nutricionista.'
+              : 'Você ainda não tem um nutricionista vinculado. Peça o CRN ao seu profissional e informe aqui para que ele acompanhe você.'}
+          </p>
+          <ErrorMessage>{erro}</ErrorMessage>
+          <BuscaCrn id="painel-crn-nutri" rotulo="CRN do nutricionista" onEncontrar={setEncontrado} />
+          {(encontrado || atual) && (
+            <div className="form-actions" style={{ marginTop: 0 }}>
+              {encontrado && (
+                <button className="btn btn-primary btn-inline" type="button" disabled={salvando} onClick={() => vincular(encontrado.id)}>
+                  {salvando ? 'Salvando…' : `Vincular a ${encontrado.nome}`}
+                </button>
+              )}
+              {atual && <button className="btn btn-outline btn-inline" type="button" disabled={salvando} onClick={() => vincular(null)}>Remover vínculo</button>}
+              {atual && <button className="btn btn-ghost" type="button" disabled={salvando} onClick={() => { setEditando(false); setEncontrado(null); setErro(''); }}>Cancelar</button>}
             </div>
           )}
         </>

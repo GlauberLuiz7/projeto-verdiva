@@ -139,10 +139,6 @@ export function redefinirSenha(tokenRedefinicao, novaSenha) {
 
 /* ---------- vínculo cliente e nutricionista ---------- */
 
-export async function listarNutricionistas() {
-  return (await request('/nutricionistas')).nutricionistas;
-}
-
 /** Nutricionista com esse CRN (aceita "crn3 12345", "CRN-3/12345"...) ou null se não houver. */
 export async function buscarNutricionistaPorCrn(crn) {
   const { nutricionistas } = await request(`/nutricionistas?crn=${encodeURIComponent(crn)}`);

@@ -1,0 +1,271 @@
+# CLAUDE.md — Projeto Verdiva
+
+Contexto do projeto para qualquer sessão do Claude (web, desktop ou outro computador).
+Fonte: conversas com o Glauber (out–nov/2026), histórico do git e o código.
+
+## Como trabalhar aqui (leia primeiro)
+
+- **Este arquivo é a memória do projeto.** Antes de mudar qualquer coisa, leia-o. Depois de cada mudança,
+  atualize-o **no mesmo commit**: acrescente uma linha em "Histórico de alterações" e ajuste regras,
+  decisões ou pendências que mudaram.
+- **O repositório está ligado ao site em produção.** Push na `main` publica na Vercel na hora
+  (https://projeto-verdiva.vercel.app). Teste antes de commitar.
+- Só faça commit/push quando o Glauber pedir. Sem segredos no repositório: senhas, tokens e strings de
+  conexão ficam nos `.env*` (ignorados pelo git). Cite só o NOME da variável.
+- Nunca mexa no banco de produção sem autorização explícita. Nunca importe o `verdiva.sql` completo num
+  banco com dados (ele tem `DROP TABLE`).
+- Responda em português, de forma direta. O Glauber usa Windows + VS Code + PowerShell: comandos para ele
+  rodar devem estar em sintaxe de PowerShell (`;` em vez de `&&`).
+
+## Visão geral
+
+- **Verdiva**: plataforma web de acompanhamento nutricional. É o **projeto final (TCC) de faculdade** do Glauber,
+  sem empresa constituída (sem CNPJ).
+- **Quem usa:**
+  - **Profissional**: nutricionista (com CRN) ou estudante de nutrição (sem CRN). Cadastra e acompanha
+    clientes: anamnese, avaliação corporal, calculadoras, base de alimentos, plano alimentar, meta de água
+    e diário de refeições.
+  - **Cliente**: vê o plano, registra refeições, acompanha a evolução e escolhe o nutricionista pelo CRN.
+- **Objetivo:** centralizar o atendimento nutricional. O diferencial planejado é uma **IA que analisa foto da
+  refeição** e estima os nutrientes (ainda não feita; ver Pendências).
+- Baseado no "Levantamento de Requisitos da Plataforma de Nutrição" (RF01–RF11, RNF01–05, RN01–05).
+  Na conferência de 10/11/2026: ~72% no total; RF 85%, RNF 92%, RN 26%.
+
+## Stack e estrutura
+
+| Camada | Tecnologia |
+|---|---|
+| Frontend | React 19 + Vite 6, roteador próprio (History API), CSS puro em um arquivo |
+| Backend | Flask 3, Flask-SQLAlchemy, Flask-JWT-Extended, Flask-Mail, PyMySQL |
+| Banco | MySQL 8 (local no desenvolvimento; Aiven na nuvem, com SSL) |
+| Deploy | Vercel (Services: frontend + backend) |
+| Testes | pytest (SQLite em memória) |
+
+```
+projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
+└─ projeto-verdiva-main/
+   ├─ backend/
+   │  ├─ app.py                   create_app(): registra os blueprints, erros JSON, /health e /health/db
+   │  ├─ vercel_app.py            entrada na Vercel: tira o prefixo /api antes do Flask
+   │  ├─ config.py                lê o .env (banco, JWT, e-mail, SSL)
+   │  ├─ security.py              @papel_requerido("cliente"|"nutricionista") → g.usuario_id, g.tipo_usuario
+   │  ├─ validators.py            CPF (dígitos verificadores), CRN (normaliza para CRN-3/12345)
+   │  ├─ models/                  um arquivo por tabela (cliente, nutricionista, plano, refeicao, cpf_registro…)
+   │  ├─ routes/                  blueprints: autenticacao, recuperacao_senha, conta, cliente_conta,
+   │  │                           profissional, vinculo, nutricionistas, alimentos, planos, refeicoes
+   │  │                           comum.py = helpers e serializers compartilhados (evita import entre blueprints)
+   │  ├─ services/                codigos (hash de código), email_service, nutricao (cálculo de nutrientes)
+   │  ├─ scripts/                 importar_taco.py, verificar_banco.py, verificar_api.py
+   │  ├─ sql/                     verdiva.sql (schema completo) + migrações 00X_*.sql
+   │  ├─ dados/taco/              CSVs da TACO 4ª ed. (NEPA/UNICAMP)
+   │  └─ tests/test_autenticacao.py   todos os testes da API
+   └─ frontend/
+      ├─ css/style.css            todo o CSS (tokens em :root, seções por funcionalidade)
+      └─ src/
+         ├─ App.jsx               rotas, sessão, foto do avatar no contexto
+         ├─ api.js                todas as chamadas à API e o token
+         ├─ components.jsx        Avatar, BotaoMenu (☰), BotaoSair, BuscaCrn, formatadores (CPF, datas)
+         ├─ GraficoEvolucao.jsx   gráfico SVG de evolução corporal
+         ├─ MetaAgua.jsx          meta de água (cliente e editor do profissional)
+         ├─ EditorFoto.jsx        recorte da foto de perfil
+         └─ pages/                Auth, Client, Professional, Conta, Planos, Diario, Alimentos, Legal
+```
+
+## Como rodar localmente
+
+- **Backend** (em `projeto-verdiva-main/backend`):
+  `python -m venv .venv; .\.venv\Scripts\Activate.ps1; pip install -r requirements.txt; python app.py`
+  (API em http://127.0.0.1:5000).
+- **Frontend** (em `projeto-verdiva-main/frontend`): `npm install; npm run dev` (http://localhost:5173).
+  O proxy do Vite leva `/api` ao Flask (porta mudável com `VERDIVA_API_URL`).
+- **Banco local:** crie o schema `verdiva` e importe `backend/sql/verdiva.sql` (só em banco vazio). Depois
+  rode `python scripts/importar_taco.py` (pode repetir sem duplicar). Confira com
+  `python scripts/verificar_banco.py`, que deve terminar com "TUDO CERTO".
+- **Testes:** `python -m pytest -q` no backend. Usam SQLite em memória e nunca tocam no MySQL.
+  Frontend: `npm run build` precisa passar. Para mudanças de tela, testar no navegador em 375/768/1024 px.
+- **Variáveis de ambiente** (só nomes; valores ficam no `.env`, nunca no git):
+  - Backend: `FLASK_SECRET_KEY`, `JWT_SECRET_KEY`, `JWT_ACCESS_TOKEN_MINUTES`, `FLASK_DEBUG`, `DB_HOST`,
+    `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA`, `MAIL_SERVER`, `MAIL_PORT`,
+    `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_DEFAULT_SENDER`.
+  - Frontend: `VITE_API_BASE_URL` (padrão `/api`); no `vite.config.js`, `VERDIVA_API_URL`.
+  - Arquivos locais (no `.gitignore`): `backend/.env` (banco local), `backend/.env.nuvem` e
+    `backend/.env.vercel` (banco da nuvem, o mesmo configurado na Vercel).
+
+## Deploy
+
+- `vercel.json` na raiz define **dois services**:
+  - frontend (Vite) em `projeto-verdiva-main/frontend/`;
+  - backend (Flask) em `projeto-verdiva-main/backend/`, com entrada `vercel_app:app`.
+  - `/api/*` vai para o backend e o resto para o frontend, com reescrita SPA para `index.html`.
+- `vercel_app.py` remove o prefixo `/api`, então as rotas do Flask não têm `/api` (igual ao proxy do Vite).
+- **Todo push na `main` publica automaticamente.** O status aparece no GitHub (contexto "Vercel"). Para
+  conferir: `gh api repos/GlauberLuiz7/projeto-verdiva/commits/<sha>/status`.
+- **Banco de produção:** MySQL no Aiven, com SSL.
+  - Com `DB_SSL=true`, `DB_SSL_CA` aceita o caminho do `ca.pem` ou o próprio conteúdo do certificado. Na
+    Vercel vai o conteúdo, que é gravado num arquivo temporário.
+  - O Glauber vê o banco pelo **Navicat** (e pelo Workbench).
+- **Mudança de schema em produção:** rode a migração **antes** do push que depende dela.
+- Depois do deploy: `/api/health` e `/api/health/db` devem responder 200.
+
+## Banco de dados e migrações
+
+- **`sql/verdiva.sql`:** schema completo (29 tabelas), estilo dump do Workbench. Tem `DROP TABLE`: serve só
+  para banco novo e vazio.
+  - Toda mudança de schema entra nele **e** numa migração incremental.
+  - Atualize `TOTAL_TABELAS_ESPERADO` em `scripts/verificar_banco.py` e a contagem no `backend/README.md`.
+- **Migrações incrementais** (`sql/00X_nome.sql`): só acréscimos (`CREATE TABLE IF NOT EXISTS`,
+  `INSERT ... WHERE NOT EXISTS`) e seguras para rodar de novo.
+  - `001_tabelas_seguranca_auth.sql`: rascunho, não aplicado (revogação de JWT no logout).
+  - `002_foto_perfil_e_meta_hidratacao.sql`: aplicada em produção.
+  - `003_cpf_registro.sql`: aplicada em produção em 11/11/2026. Cria `cpf_registro`, copia os CPFs
+    existentes e lista os CPFs que já estavam repetidos.
+- **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
+  `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
+  `python scripts/verificar_banco.py`.
+- **Para testar uma migração sem tocar em nada real:** crie um banco temporário separado no MySQL local
+  (ex.: `verdiva_teste_migracao`), carregue um schema antigo com dados, rode a migração 2×, confira e
+  apague o banco.
+- **Datas:** `meta_hidratacao.atualizado_em` é gravado pela API em UTC; a API envia ISO com `+00:00`.
+
+## Regras de negócio e decisões (com o porquê)
+
+- **Contas e papéis:** cliente e nutricionista ficam em tabelas separadas. O JWT leva
+  `tipo_usuario` e a identidade `tipo:id`, e `papel_requerido` barra o papel errado (403).
+  - O profissional só vê os **próprios** clientes. Cliente de outro profissional responde 404, para não
+    revelar IDs.
+- **Estudante x nutricionista:** estudante não tem CRN e **não aparece para clientes**. Ele traz clientes
+  cadastrando-os ou pelo vínculo por código no e-mail.
+  - O CRN é validado só no formato e é único. Ainda não há verificação junto ao conselho.
+- **CPF único entre cliente e profissional, garantido pelo banco** (tabela `cpf_registro`, PK = CPF,
+  gravada na mesma transação da conta).
+  - Por quê: uma pessoa = um CPF. Uma consulta antes de inserir não segura cadastros simultâneos; a PK
+    sim. Testado com concorrência real no MySQL.
+  - Vale no cadastro, no "Cadastrar cliente" do profissional e na troca de CPF em "Meus dados".
+  - Mensagem: "Este CPF já está cadastrado na Verdiva (como cliente ou profissional)."
+- **O cliente escolhe o nutricionista só pelo CRN, sem lista pública.**
+  - No cadastro, o CRN é opcional ("informe depois, no painel"). No painel: Vincular, Trocar e Remover
+    vínculo.
+  - `GET /nutricionistas` exige `?crn=` e responde 400 sem ele.
+  - Por quê: privacidade dos profissionais. O cliente informa o CRN de quem já conhece.
+- **Profissional cadastra cliente:** com avaliação inicial e anamnese opcional. O cliente não recebe senha:
+  cria a dele em "Esqueci minha senha".
+  - **Vínculo com cliente que já tem conta:** o cliente recebe um código por e-mail e o repassa ao
+    profissional (autorização dele).
+- **Recuperação de senha:** só pede o e-mail e envia um código. Códigos (senha e vínculo) são guardados
+  apenas como hash e expiram.
+- **"Meus dados" (`/conta`):** cada um edita os próprios dados (nome, e-mail, telefone, nascimento, CPF;
+  o cliente também sexo e atividade; o nutricionista também o CRN).
+  - Trocar o e-mail (que é o login) exige a senha atual.
+  - O tipo de perfil não muda por ali. O estudante não ganha CRN, porque isso o tornaria público.
+- **Foto de perfil:**
+  - O navegador recorta, com arrastar, zoom e prévia, e envia um JPEG pequeno, que fica na tabela
+    `foto_perfil`.
+  - A API só aceita JPEG de até 300 KB, conferindo a assinatura do arquivo.
+  - O nutricionista vê a foto dos próprios clientes.
+- **Meta de água:**
+  - Quem define é o nutricionista, com sugestão de 35 ml/kg da última avaliação; o cliente vê na tela
+    inicial.
+  - Limites em `META_AGUA_MINIMA`/`MAXIMA` (0,5–10 L), que a API envia ao front; as mensagens são
+    geradas a partir deles.
+  - Só `"litros": null` remove a meta; texto vazio dá 400, para nunca apagar por engano.
+  - Se a carga falhar, a tela mostra erro e "Tentar novamente" e não deixa sobrescrever.
+- **Refeições:**
+  - Ao escolher a refeição, aparecem primeiro as do plano ativo, e os alimentos do plano já vêm
+    preenchidos (menos trabalho manual).
+  - Os valores vêm da TACO, em gramas ou em medida caseira. Não dá para registrar refeição no futuro.
+- **Plano alimentar:** só o profissional responsável cria ou altera (RN03). Status: rascunho, ativo,
+  concluído ou cancelado; o cliente vê o plano ativo.
+- **Minha evolução:** histórico de avaliações (sem as observações internas do profissional) e um
+  **gráfico SVG próprio**.
+  - O gráfico mostra uma medida por vez (peso, IMC, % gordura, massa magra, circunferências), com eixo
+    único (escalas diferentes não se misturam).
+  - Tem dica de valor ao passar o mouse, tocar ou usar as setas.
+  - Na aba "Avaliação corporal" do profissional também.
+- **Termos de Uso (`/termos`) e Política de Privacidade (`/privacidade`)**, no padrão LGPD, marcados como
+  **projeto acadêmico** (sem CNPJ).
+  - O cadastro tem 2 caixas obrigatórias: aceite dos termos e consentimento específico para dados de
+    saúde.
+  - A versão é `VERSAO_TERMOS` (igual no back e no front), registrada em `consentimento_lgpd`.
+- **Base de alimentos:** TACO importada. A **TBCA não é importada** (a licença USP/FoRC proíbe reprodução);
+  ela aparece só como link. O profissional pode cadastrar "alimento próprio" com referência.
+- **Logout:** confirma ("Deseja sair?") e apaga o token no navegador. O JWT segue válido até expirar.
+
+## Convenções
+
+- **Commits** em português, assunto curto no imperativo/presente ("Adiciona…", "Corrige…",
+  "Mostra…"), corpo com tópicos e a linha `Co-Authored-By` do Claude. Trabalha-se direto na `main`.
+- **Código em português:** nomes de funções e variáveis, comentários e mensagens da API ("Campo obrigatório
+  ou inválido: nome.").
+- **Backend:**
+  - Validação levanta `ValueError` e responde 400. `@tratar_banco` converte erro de banco em 503.
+  - Sempre `@papel_requerido`. Só SQLAlchemy ORM, sem SQL montado à mão.
+  - Serializers compartilhados ficam em `routes/comum.py`.
+- **Testes:** cada mudança de API ganha teste em `tests/test_autenticacao.py`. Não esconder falhas.
+- **Frontend:**
+  - Componentes funcionais. Sem bibliotecas novas sem necessidade (o gráfico e o recorte de foto são
+    próprios).
+  - Todo o CSS em `css/style.css`, com tokens (`--dark-1`, `--gold`, `--sage`…), fontes Fraunces e
+    IBM Plex Sans.
+  - Manter a identidade visual: verde-escuro + dourado.
+- **Responsividade** (obrigatória em telas novas):
+  - Quebras em 900px (menu vira ☰), 640px (uma coluna) e 520px.
+  - Sem rolagem lateral; tabelas largas rolam dentro de `.table-scroll`.
+  - Campos com 16px no celular, para o iPhone não dar zoom.
+- **Gráficos:** cor de dado validada (`#2E7D4F`), um eixo por gráfico, dica (tooltip) e tabela ao lado.
+- **Preferências do Glauber:**
+  - Cuidado máximo, porque o site está no ar.
+  - Testar antes de commitar e mostrar o que foi testado.
+  - Explicar passo a passo quando ele precisar executar algo.
+  - Mudanças pequenas e focadas.
+- **Limite do computador:** só ~3,6 GB de RAM (às vezes 0,1 GB livre). Builds e navegador de teste podem
+  ficar lentos ou travar; isso não é bug do código.
+
+## Pendências e ideias futuras
+
+- **IA de análise de foto da refeição** (RF09, RF10 por foto, RN05 com revisão do profissional). É o principal
+  diferencial; o código já comporta essa adição. Tabelas `analise_foto_refeicao` e `alimento_identificado`
+  já existem no schema.
+- **Antes da IA, o Glauber quer** importar mais tabelas (IBGE, outras), outras formas de cálculo e
+  **aminoácidos** (`dados/taco/amino-acids.csv` ainda não usado), removendo repetidos.
+- **Requisitos que faltam:**
+  - RN01/RN02: contratos e acesso após o vencimento.
+  - RN04: aprovação do profissional antes de aparecer.
+  - RF01: formação e especialidades no cadastro do profissional.
+- **Painel inicial do cliente:** ainda tem um bloco fixo "Ainda não há informações disponíveis".
+- **Termos novos (2026-11-v1):** quem se cadastrou antes não deu o novo aceite (não há fluxo de re-aceite).
+- **Segurança e contas:**
+  - Logout sem revogação do JWT (rascunho em `sql/001`).
+  - Troca de e-mail sem código de confirmação.
+  - E-mail repetido entre cliente e profissional faz o login sem tipo falhar.
+  - Exclusão de conta só por pedido, sem botão.
+- **Dados antigos:** CPFs repetidos de antes da regra continuam (a migração 003 lista); metas de água
+  antigas podem ter a hora deslocada.
+- **Pequenos:**
+  - `formatarDataHora` não força o fuso de Brasília.
+  - Falta `favicon` (404).
+  - O `backend/README.md` cita `.env.example`, que não existe no backend.
+  - Sem modo escuro.
+
+## Histórico de alterações
+
+Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudança.
+
+- 2026-10-16 · `5b93975`, `74236aa` · Login funcionando; projeto separado em backend e frontend.
+- 2026-10-28 · `b7bab9f`–`2d4ea65` · Recuperação de senha por código no e-mail; profissional (e estudante)
+  cadastra cliente com avaliação e anamnese; CRN no cadastro e vínculo por código; importação da TACO;
+  calculadoras (RF06); primeiras tentativas de deploy.
+- 2026-10-29 · PR #1 (`9bb67d5`) · Deploy na Vercel com Services; MySQL na nuvem (Aiven) com SSL;
+  `.env.nuvem`/`.env.vercel` no `.gitignore`.
+- 2026-10-29/30 · `26509dd`–`6cd474b` · CPF só com números e máscara 000.000.000-00; confirmação de logout;
+  título do login menor; refeição preenchida com os alimentos do plano; escolha da refeição em lista.
+- 2026-10-31 · `b1fd192`, `79d0431` · Avatar com foto e recorte; página "Meus dados"; foto do cliente para
+  o nutricionista; CPF/CRN editáveis.
+- 2026-11-03 · PR #2 (`50d333a`) · Histórico de avaliações em "Minha evolução".
+- 2026-11-10 · `8554a42` · CPF único entre cliente e profissional; meta de água; Termos e Política de
+  Privacidade (projeto acadêmico); consentimento em 2 caixas.
+- 2026-11-11 · `dd8ceeb` · 10 correções da revisão: tabela `cpf_registro` (PK de CPF, concorrência),
+  migrações 002/003 aplicadas em produção, meta de água robusta, datas em UTC, serializers em `comum.py`.
+- 2026-11-11 · `70f97b0` · Site responsivo (menu ☰, tabelas, cards, abas) e gráfico de evolução corporal
+  (cliente e profissional).
+- 2026-11-12 · `830b42e` · Cliente escolhe o nutricionista só pelo CRN; API sem lista pública.
+- 2026-11-13 · (este commit) · CLAUDE.md com o contexto do projeto.

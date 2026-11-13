@@ -106,6 +106,16 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - O Glauber vê o banco pelo **Navicat** (e pelo Workbench).
 - **Mudança de schema em produção:** rode a migração **antes** do push que depende dela.
 - Depois do deploy: `/api/health` e `/api/health/db` devem responder 200.
+- **E-mail** (código de recuperação de senha e vínculo profissional–cliente): Gmail por SMTP
+  (`MAIL_SERVER`, `MAIL_PORT` 587, TLS), usando uma **senha de app** do Google em `MAIL_PASSWORD`.
+  - Se os códigos não chegarem, teste o login SMTP com as credenciais do `.env.vercel`, sem enviar nada.
+    `535 5.7.8 Username and Password not accepted` = senha de app inválida ou revogada (por exemplo,
+    depois de trocar a senha da conta Google).
+  - Para corrigir: gerar uma nova senha de app (exige verificação em 2 etapas). Atualizar
+    `MAIL_PASSWORD` na Vercel e fazer **Redeploy**, porque variável nova só vale após novo deploy.
+    Atualizar também o `.env` e o `.env.vercel` locais.
+  - Se o envio falhar, a API responde 503 e o código não é salvo, então ele não conta no limite de
+    1 envio por minuto e 5 por hora.
 
 ## Banco de dados e migrações
 
@@ -268,4 +278,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-11-11 · `70f97b0` · Site responsivo (menu ☰, tabelas, cards, abas) e gráfico de evolução corporal
   (cliente e profissional).
 - 2026-11-12 · `830b42e` · Cliente escolhe o nutricionista só pelo CRN; API sem lista pública.
-- 2026-11-13 · (este commit) · CLAUDE.md com o contexto do projeto.
+- 2026-11-13 · `45cdf90` · CLAUDE.md com o contexto do projeto.
+- 2026-11-13 · (este commit) · Códigos por e-mail não chegavam: o Gmail recusa a senha de app (535).
+  A troca da senha é com o Glauber (Google + Vercel). No código: falha no envio desfaz o código, que não
+  conta mais no limite de envios (antes, depois de corrigir a senha, novos pedidos eram ignorados por até 1 h).

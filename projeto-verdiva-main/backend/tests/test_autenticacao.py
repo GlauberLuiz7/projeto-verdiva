@@ -1148,3 +1148,47 @@ def test_troca_de_cpf_atualiza_o_registro_global(client):
     assert client.post("/auth/cadastro/nutricionista", json=nutricionista_json(cpf=CPF_ANA)).status_code == 201
     # E o novo não pode ser usado por ninguém.
     assert client.post("/auth/cadastro/nutricionista", json=nutricionista_json(cpf=CPF_CARLA, email="x@example.com", crn="CRN-3 77777")).status_code == 409
+
+
+
+# ---------------------------------------------------------------- e-mail que falha não trava novos envios
+def test_falha_no_email_de_recuperacao_nao_conta_no_limite(client, monkeypatch):
+    import routes.recuperacao_senha as recuperacao
+
+    cadastrar(client, "cliente", cliente_json())
+    pedido = {"email": "ana@example.com", "tipo_usuario": "cliente"}
+
+    def smtp_recusa(*_args, **_kwargs):
+        raise RuntimeError("535 Username and Password not accepted")
+
+    monkeypatch.setattr(recuperacao, "send_email", smtp_recusa)
+    for _ in range(3):
+        assert client.post("/auth/senha/esqueci", json=pedido).status_code == 503
+    assert CodigoRecuperacaoSenha.query.count() == 0  # nenhum código "fantasma" ficou salvo
+
+    monkeypatch.undo()  # e-mail voltou a funcionar
+    with mail.record_messages() as enviados:
+        assert client.post("/auth/senha/esqueci", json=pedido).status_code == 200
+    assert len(enviados) == 1 and CodigoRecuperacaoSenha.query.count() == 1
+
+
+def test_falha_no_email_de_vinculo_nao_conta_no_limite(client, monkeypatch):
+    import routes.vinculo as vinculo
+    from models import CodigoVinculoCliente
+
+    criar_cliente_logado(client)
+    _, headers = criar_nutricionista_logado(client)
+
+    def smtp_recusa(*_args, **_kwargs):
+        raise RuntimeError("535 Username and Password not accepted")
+
+    monkeypatch.setattr(vinculo, "send_email", smtp_recusa)
+    for _ in range(3):
+        r = client.post("/profissional/clientes/vincular/solicitar", headers=headers, json={"email": "ana@example.com"})
+        assert r.status_code == 503
+    assert CodigoVinculoCliente.query.count() == 0
+
+    monkeypatch.undo()
+    with mail.record_messages() as enviados:
+        r = client.post("/profissional/clientes/vincular/solicitar", headers=headers, json={"email": "ana@example.com"})
+    assert r.status_code == 200 and len(enviados) == 1

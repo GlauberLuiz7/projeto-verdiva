@@ -128,12 +128,16 @@ def esqueci_senha():
             expira_em=agora + VALIDADE_CODIGO,
         )
     )
-    db.session.commit()
+    db.session.flush()
     try:
         _enviar_codigo(usuario, codigo)
     except Exception:  # SMTP fora do ar, senha de app errada etc.
+        # O e-mail não saiu: desfaz o código novo (e a invalidação dos anteriores). Assim ele não
+        # conta no limite de envios e a pessoa pode tentar de novo assim que o e-mail voltar.
+        db.session.rollback()
         current_app.logger.exception("Falha ao enviar o e-mail de recuperação de senha")
         return erro("Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.", 503)
+    db.session.commit()
     return jsonify(mensagem=MENSAGEM_ENVIO), 200
 
 

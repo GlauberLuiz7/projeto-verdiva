@@ -121,12 +121,15 @@ def solicitar_vinculo():
             expira_em=agora + VALIDADE_CODIGO,
         )
     )
-    db.session.commit()
+    db.session.flush()
     try:
         _enviar_codigo(cliente, db.session.get(Nutricionista, g.usuario_id), codigo)
     except Exception:  # SMTP fora do ar, senha de app errada etc.
+        # O e-mail não saiu: o código não vale nem conta no limite de envios (ver recuperacao_senha.py).
+        db.session.rollback()
         current_app.logger.exception("Falha ao enviar o e-mail de vínculo de cliente")
         return erro("Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.", 503)
+    db.session.commit()
     return jsonify(mensagem=MENSAGEM_ENVIO), 200
 
 

@@ -129,8 +129,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - `002_foto_perfil_e_meta_hidratacao.sql`: aplicada em produção.
   - `003_cpf_registro.sql`: aplicada em produção em 11/11/2026. Cria `cpf_registro`, copia os CPFs
     existentes e lista os CPFs que já estavam repetidos.
-  - `004_alimento_preparo.sql`: cria `alimento_preparo` (modo de preparo do alimento próprio).
-    **Pendente em produção:** sem ela, só salvar um alimento com modo de preparo dá erro.
+  - `004_alimento_preparo.sql`: aplicada em produção em 16/11/2026. Cria `alimento_preparo` (modo de
+    preparo do alimento próprio).
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -292,6 +292,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-11-13 · `8e95b4a` · Códigos por e-mail não chegavam: o Gmail recusa a senha de app (535).
   A troca da senha é com o Glauber (Google + Vercel). No código: falha no envio desfaz o código, que não
   conta mais no limite de envios (antes, depois de corrigir a senha, novos pedidos eram ignorados por até 1 h).
-- 2026-11-16 · (este commit) · Alimento próprio exclusivo do nutricionista, com modo de preparo (tabela
+- 2026-11-16 · `6723c0f` · Alimento próprio exclusivo do nutricionista, com modo de preparo (tabela
   `alimento_preparo`, migração 004) e tabela nutricional; formulário e detalhe abrem acima da lista.
   O commit `7abbe50`, feito em outra máquina, nunca chegou ao GitHub; esta versão o substitui.
+- 2026-11-16 · (este commit) · Migração 004 aplicada em produção (verificar_banco: TUDO CERTO, 30 tabelas).

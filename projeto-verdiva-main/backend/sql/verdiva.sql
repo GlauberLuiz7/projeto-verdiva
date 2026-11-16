@@ -19,7 +19,8 @@
 --   * tabela foto_perfil (foto do avatar de cliente e nutricionista, JPEG pequeno)
 --   * tabela meta_hidratacao (meta diaria de agua do cliente, definida pelo profissional)
 --   * tabela cpf_registro (um CPF por pessoa: cliente OU profissional; ver sql/003_cpf_registro.sql)
---   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql e sql/003_*.sql.
+--   * tabela alimento_preparo (modo de preparo do alimento proprio; ver sql/004_alimento_preparo.sql)
+--   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003 e 004.
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -160,6 +161,30 @@ CREATE TABLE `alimento_nutriente` (
 LOCK TABLES `alimento_nutriente` WRITE;
 /*!40000 ALTER TABLE `alimento_nutriente` DISABLE KEYS */;
 /*!40000 ALTER TABLE `alimento_nutriente` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `alimento_preparo`
+--
+
+DROP TABLE IF EXISTS `alimento_preparo`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `alimento_preparo` (
+  `id_alimento` int NOT NULL,
+  `modo_preparo` text NOT NULL,
+  PRIMARY KEY (`id_alimento`),
+  CONSTRAINT `fk_alimento_preparo_alimento` FOREIGN KEY (`id_alimento`) REFERENCES `alimento` (`id_alimento`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `alimento_preparo`
+--
+
+LOCK TABLES `alimento_preparo` WRITE;
+/*!40000 ALTER TABLE `alimento_preparo` DISABLE KEYS */;
+/*!40000 ALTER TABLE `alimento_preparo` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

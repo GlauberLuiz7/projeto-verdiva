@@ -470,3 +470,10 @@
     .chart-valor{font-size:24px;}
   }
   .field-hint{font-size:12.5px;color:var(--text-muted);margin-top:8px;line-height:1.5;}
+
+  /* alimentos: painéis de cadastro/detalhe acima da lista e modo de preparo */
+  .food-panel{margin-bottom:20px;scroll-margin-top:16px;}
+  .food-preparo{background:var(--bg);border-radius:10px;padding:14px 16px;margin-bottom:20px;}
+  .food-preparo h4{margin:0 0 6px;}
+  .food-preparo p{white-space:pre-line;font-size:14px;line-height:1.6;color:var(--dark-2);}
+  @media (max-width:900px){ .food-panel{scroll-margin-top:76px;} }

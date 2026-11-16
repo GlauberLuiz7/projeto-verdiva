@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   buscarAlimentos,
   cadastrarAlimento,
@@ -12,10 +12,18 @@ import { EmptyState, ErrorMessage, Loading } from '../components.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
 import { ProfessionalLayout } from './Professional.jsx';
 
+/** Leva a tela até o painel recém-aberto (ele aparece acima da lista, mas a página pode estar rolada). */
+function useRolarAte() {
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, []);
+  return ref;
+}
+
 const ORDEM_CATEGORIAS = ['Energia', 'Macronutrientes', 'Minerais', 'Vitaminas', 'Ácidos graxos', 'Aminoácidos', 'Outros'];
 
 function AlimentoDetalhe({ id, onFechar }) {
   const { carregando, erro, dados: alimento, recarregar } = useCarregar(() => obterAlimento(id), [id]);
+  const painel = useRolarAte();
   const [porcao, setPorcao] = useState('100');
   const [medida, setMedida] = useState({ descricao: '', quantidade_g: '' });
   const [erroMedida, setErroMedida] = useState('');
@@ -36,8 +44,8 @@ function AlimentoDetalhe({ id, onFechar }) {
     }
   }
 
-  if (carregando && !alimento) return <section className="panel"><Loading /></section>;
-  if (erro) return <section className="panel"><ErrorMessage>{erro}</ErrorMessage></section>;
+  if (carregando && !alimento) return <section className="panel" ref={painel}><Loading /></section>;
+  if (erro) return <section className="panel" ref={painel}><ErrorMessage>{erro}</ErrorMessage></section>;
 
   const fator = Number(String(porcao).replace(',', '.')) / 100 || 0;
   const grupos = ORDEM_CATEGORIAS
@@ -45,10 +53,10 @@ function AlimentoDetalhe({ id, onFechar }) {
     .filter(([, lista]) => lista.length);
 
   return (
-    <section className="panel" style={{ marginTop: 20 }}>
+    <section className="panel food-panel" ref={painel}>
       <div className="panel-head" style={{ alignItems: 'flex-start' }}>
         <div>
-          <h3>{alimento.nome}</h3>
+          <h3>{alimento.nome}{alimento.proprio && <span className="chip chip-pending" style={{ marginLeft: 8, verticalAlign: 'middle' }}>próprio</span>}</h3>
           <p className="date" style={{ marginTop: 4 }}>
             {alimento.categoria}{alimento.estado_preparo && ` · ${alimento.estado_preparo}`}
             {' · '}
@@ -60,6 +68,14 @@ function AlimentoDetalhe({ id, onFechar }) {
         <button className="link-action" type="button" onClick={onFechar}>Fechar</button>
       </div>
 
+      {alimento.modo_preparo && (
+        <div className="food-preparo">
+          <h4>Modo de preparo</h4>
+          <p>{alimento.modo_preparo}</p>
+        </div>
+      )}
+
+      <h4 style={{ margin: '4px 0 10px' }}>Tabela nutricional</h4>
       <div className="field" style={{ maxWidth: 220 }}>
         <label htmlFor="porcao">Valores para (g)</label>
         <input id="porcao" type="number" min="0" step="1" inputMode="decimal" value={porcao} onChange={(event) => setPorcao(event.target.value)} />
@@ -83,7 +99,11 @@ function AlimentoDetalhe({ id, onFechar }) {
           </div>
         ))}
       </div>
-      <p className="notice">“—” = não analisado na fonte. Valores da TACO são por 100 g da parte comestível.</p>
+      <p className="notice">
+        {alimento.proprio
+          ? 'Valores por 100 g informados no cadastro deste alimento próprio. Nutrientes não informados não aparecem.'
+          : '“—” = não analisado na fonte. Valores da TACO são por 100 g da parte comestível.'}
+      </p>
 
       <h4 style={{ margin: '26px 0 10px' }}>Medidas caseiras</h4>
       {alimento.medidas.length === 0
@@ -112,6 +132,7 @@ function NovoAlimento({ categorias, onSalvo, onCancelar }) {
   const [valores, setValores] = useState({});
   const [erroSalvar, setErroSalvar] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const painel = useRolarAte();
 
   async function enviar(event) {
     event.preventDefault();
@@ -124,6 +145,7 @@ function NovoAlimento({ categorias, onSalvo, onCancelar }) {
         categoria: form.get('categoria'),
         estado_preparo: form.get('estado_preparo') || null,
         referencia: form.get('referencia') || null,
+        modo_preparo: form.get('modo_preparo') || null,
         nutrientes: Object.fromEntries(Object.entries(valores).filter(([, v]) => v !== '')),
       });
       onSalvo(alimento);
@@ -134,11 +156,11 @@ function NovoAlimento({ categorias, onSalvo, onCancelar }) {
   }
 
   return (
-    <section className="panel" style={{ marginTop: 20 }}>
+    <section className="panel food-panel" ref={painel}>
       <div className="panel-head"><h3>Cadastrar alimento próprio</h3><button className="link-action" type="button" onClick={onCancelar}>Cancelar</button></div>
       <p style={{ fontSize: 13.5, color: 'var(--text-muted)', marginBottom: 16 }}>
-        Para receitas, produtos industrializados ou alimentos de outra tabela. Ele fica visível só para você e seus clientes.
-        Informe os valores por <strong>100 g</strong> e a referência de onde vieram.
+        Para receitas, produtos industrializados ou alimentos de outra tabela. <strong>Só você</strong> vê e usa este alimento
+        (seus clientes o veem no plano alimentar); outros nutricionistas não têm acesso. Informe os valores por <strong>100 g</strong>.
       </p>
       <form onSubmit={enviar}>
         <div className="form-grid">
@@ -150,6 +172,10 @@ function NovoAlimento({ categorias, onSalvo, onCancelar }) {
           </div>
           <div className="field"><label htmlFor="novo-alimento-preparo">Preparo (opcional)</label><input id="novo-alimento-preparo" name="estado_preparo" maxLength="100" placeholder="cozido, assado…" /></div>
           <div className="field full"><label htmlFor="novo-alimento-ref">Referência (opcional)</label><input id="novo-alimento-ref" name="referencia" maxLength="255" placeholder="Ex.: rótulo do produto, receita própria, TBCA 7.3 código…" /></div>
+          <div className="field full">
+            <label htmlFor="novo-alimento-modo">Modo de preparo (opcional)</label>
+            <textarea id="novo-alimento-modo" name="modo_preparo" rows={4} maxLength={5000} placeholder="Ex.: amasse as bananas, misture os ovos e a aveia e asse por 25 min a 180 °C." />
+          </div>
         </div>
         <h4 style={{ margin: '22px 0 12px' }}>Composição por 100 g</h4>
         {carregando && <Loading />}
@@ -194,6 +220,14 @@ export function ProfessionalFoods({ current }) {
         </div>
         <button className="btn btn-primary btn-inline" type="button" onClick={() => { setCadastrando(true); setSelecionado(null); }}>+ Alimento próprio</button>
       </div>
+      {cadastrando && (
+        <NovoAlimento
+          categorias={categorias || []}
+          onCancelar={() => setCadastrando(false)}
+          onSalvo={(alimento) => { setCadastrando(false); setSelecionado(alimento.id); setTexto(alimento.nome); }}
+        />
+      )}
+      {selecionado && <AlimentoDetalhe key={selecionado} id={selecionado} onFechar={() => setSelecionado(null)} />}
       <section className="panel">
         <div className="panel-head" style={{ gap: 12, flexWrap: 'wrap' }}>
           <input className="search" type="search" placeholder="Buscar (ex.: feijão carioca cozido)" aria-label="Buscar alimento" value={texto} onChange={(event) => setTexto(event.target.value)} style={{ flex: '1 1 240px' }} />
@@ -235,14 +269,6 @@ export function ProfessionalFoods({ current }) {
           </>
         )}
       </section>
-      {cadastrando && (
-        <NovoAlimento
-          categorias={categorias || []}
-          onCancelar={() => setCadastrando(false)}
-          onSalvo={(alimento) => { setCadastrando(false); setSelecionado(alimento.id); setTexto(alimento.nome); }}
-        />
-      )}
-      {selecionado && <AlimentoDetalhe key={selecionado} id={selecionado} onFechar={() => setSelecionado(null)} />}
     </ProfessionalLayout>
   );
 }

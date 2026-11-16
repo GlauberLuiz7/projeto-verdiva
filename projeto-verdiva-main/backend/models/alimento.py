@@ -56,3 +56,17 @@ class MedidaCaseira(db.Model):
     quantidade_g = db.Column(db.Numeric(10, 2), nullable=False)
     id_nutricionista = db.Column(db.Integer, db.ForeignKey("nutricionista.id_nutricionista"))
     data_criacao = db.Column(db.DateTime, nullable=False, server_default=db.func.now())
+
+
+
+class AlimentoPreparo(db.Model):
+    """Modo de preparo de um alimento próprio (receita), numa tabela à parte.
+
+    Fica fora da tabela alimento de propósito: toda busca de alimentos (TACO inteira) lê alimento;
+    se a coluna faltasse no banco, a busca quebraria para todos. Aqui, no pior caso, só o preparo falha.
+    """
+
+    __tablename__ = "alimento_preparo"
+
+    id_alimento = db.Column(db.Integer, db.ForeignKey("alimento.id_alimento"), primary_key=True)
+    modo_preparo = db.Column(db.Text, nullable=False)

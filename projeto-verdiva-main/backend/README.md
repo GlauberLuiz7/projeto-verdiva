@@ -4,7 +4,7 @@ Flask 3 + SQLAlchemy + JWT, conectado a um MySQL 8 **já criado por scripts SQL*
 
 ## 1. Banco de dados
 
-`sql/verdiva.sql` é o banco da Verdiva (29 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
+`sql/verdiva.sql` é o banco da Verdiva (30 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
 
 **Atenção: ele tem `DROP TABLE`, então importar apaga os dados das tabelas** (cadastros de teste, por exemplo). Exporte antes o que quiser guardar.
 
@@ -24,12 +24,14 @@ Em um banco com dados, **nunca** importe o `verdiva.sql` (ele tem `DROP TABLE`).
 |---|---|
 | `sql/002_foto_perfil_e_meta_hidratacao.sql` | Cria `foto_perfil` e `meta_hidratacao` (com FK para `cliente`), se não existirem. |
 | `sql/003_cpf_registro.sql` | Cria `cpf_registro` (um CPF por pessoa, cliente **ou** profissional) e copia os CPFs já cadastrados. A última consulta lista CPFs que já estavam repetidos entre as duas tabelas. |
+| `sql/004_alimento_preparo.sql` | Cria `alimento_preparo` (modo de preparo dos alimentos próprios). Antes dela, só o modo de preparo fica indisponível. |
 
 **Rode a 003 antes de publicar a API que usa `cpf_registro`**: sem a tabela, os cadastros novos respondem 503.
 
 ```powershell
 mysql -h <host> -u <usuario> -p <banco> < backend/sql/002_foto_perfil_e_meta_hidratacao.sql
 mysql -h <host> -u <usuario> -p <banco> < backend/sql/003_cpf_registro.sql
+mysql -h <host> -u <usuario> -p <banco> < backend/sql/004_alimento_preparo.sql
 python scripts/verificar_banco.py   # deve terminar com TUDO CERTO
 ```
 

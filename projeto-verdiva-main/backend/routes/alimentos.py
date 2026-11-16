@@ -6,11 +6,20 @@ só aparece para ele e para os clientes dele. Medidas caseiras de um alimento s�
 
 from decimal import Decimal, InvalidOperation
 
-from flask import Blueprint, g, jsonify, request
-from sqlalchemy.exc import IntegrityError
+from flask import Blueprint, current_app, g, jsonify, request
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from extensions import db
-from models import Alimento, AlimentoNutriente, Cliente, FonteAlimento, MedidaCaseira, Nutricionista, Nutriente
+from models import (
+    Alimento,
+    AlimentoNutriente,
+    AlimentoPreparo,
+    Cliente,
+    FonteAlimento,
+    MedidaCaseira,
+    Nutricionista,
+    Nutriente,
+)
 from routes.autenticacao import _texto
 from routes.comum import erro, json_body, tratar_banco
 from security import papel_requerido
@@ -25,8 +34,15 @@ NUTRIENTES_CADASTRO = (
 )
 
 
+LIMITE_MODO_PREPARO = 5000
+
+
 def _dono_dos_alimentos_proprios():
-    """Profissional cujos alimentos próprios o usuário logado pode ver."""
+    """Profissional cujos alimentos próprios o usuário logado pode ver.
+
+    Alimento próprio é exclusivo de quem o criou: outros nutricionistas não o veem, não o abrem e não
+    o usam em plano. Os clientes do autor também o veem, para o plano e o registro de refeições funcionarem.
+    """
     if g.tipo_usuario == "nutricionista":
         return g.usuario_id
     cliente = db.session.get(Cliente, g.usuario_id)
@@ -136,12 +152,14 @@ def detalhar_alimento(id_alimento):
     fontes = _fontes()
     fonte = fontes.get(alimento.id_fonte)
     autor = db.session.get(Nutricionista, alimento.id_nutricionista) if alimento.id_nutricionista else None
+    modo_preparo = _modo_preparo(alimento) if alimento.id_nutricionista else None
     dados = _alimento_resumo(alimento, fontes, resumo_por_100g([id_alimento]))
     dados.update(
         fonte_detalhe=(
             dict(nome=fonte.nome_fonte, versao=fonte.versao, url=fonte.url_origem) if fonte else None
         ),
         referencia=alimento.referencia,
+        modo_preparo=modo_preparo,
         cadastrado_por=autor.nome if autor else None,
         nutrientes=[
             dict(nome=n.nome_nutriente, unidade=n.unidade_medida, categoria=n.categoria,
@@ -151,6 +169,17 @@ def detalhar_alimento(id_alimento):
         medidas=[_medida_dict(m) for m in medidas_do_alimento(id_alimento)],
     )
     return jsonify(dados), 200
+
+
+def _modo_preparo(alimento):
+    """Texto do modo de preparo, ou None. Se a tabela ainda não existir no banco, não derruba o detalhe."""
+    try:
+        registro = db.session.get(AlimentoPreparo, alimento.id_alimento)
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.warning("Tabela alimento_preparo indisponível (rode sql/004_alimento_preparo.sql)")
+        return None
+    return registro.modo_preparo if registro else None
 
 
 def _valor_nutriente(valor, nome):
@@ -178,6 +207,7 @@ def cadastrar_alimento():
         categoria = _texto(data, "categoria", 50)
         estado = _texto(data, "estado_preparo", 100, obrigatorio=False)
         referencia = _texto(data, "referencia", 255, obrigatorio=False)
+        modo_preparo = _texto(data, "modo_preparo", LIMITE_MODO_PREPARO, obrigatorio=False)
         valores = data.get("nutrientes") or {}
         if not isinstance(valores, dict):
             raise ValueError("nutrientes deve ser um objeto {nome: valor por 100 g}.")
@@ -204,6 +234,8 @@ def cadastrar_alimento():
         if valor is not None and nome_n in ids:
             db.session.add(AlimentoNutriente(id_alimento=alimento.id_alimento, id_nutriente=ids[nome_n],
                                              quantidade=valor, base_quantidade_g=100))
+    if modo_preparo:
+        db.session.add(AlimentoPreparo(id_alimento=alimento.id_alimento, modo_preparo=modo_preparo))
     db.session.commit()
     return jsonify(_alimento_resumo(alimento, _fontes(), resumo_por_100g([alimento.id_alimento]))), 201
 

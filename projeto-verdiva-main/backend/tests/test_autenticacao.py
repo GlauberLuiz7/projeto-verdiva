@@ -1192,3 +1192,65 @@ def test_falha_no_email_de_vinculo_nao_conta_no_limite(client, monkeypatch):
     with mail.record_messages() as enviados:
         r = client.post("/profissional/clientes/vincular/solicitar", headers=headers, json={"email": "ana@example.com"})
     assert r.status_code == 200 and len(enviados) == 1
+
+
+
+# ---------------------------------------------------------------- alimento próprio exclusivo, com modo de preparo
+def test_alimento_proprio_exclusivo_com_modo_de_preparo_e_uso_no_plano(taco):
+    id_nutri, headers = criar_nutricionista_logado(taco)
+    preparo = "Amasse 3 bananas, misture 2 ovos e 1 xícara de aveia. Asse por 25 min a 180 °C."
+    novo = taco.post("/alimentos", headers=headers, json={
+        "nome": "Bolo de banana fit", "categoria": "Receitas", "estado_preparo": "assado",
+        "modo_preparo": preparo, "nutrientes": {"Energia": 210, "Proteína": 6, "Carboidrato": 32, "Lipídeos": 5},
+    })
+    assert novo.status_code == 201, novo.json
+    id_bolo = novo.json["id"]
+
+    # O autor vê a tabela nutricional e o modo de preparo.
+    detalhe = taco.get(f"/alimentos/{id_bolo}", headers=headers).json
+    assert detalhe["modo_preparo"] == preparo and detalhe["proprio"] is True
+    assert {n["nome"]: n["quantidade"] for n in detalhe["nutrientes"]}["Energia"] == 210.0
+
+    # Outro nutricionista: não acha na busca, não abre o detalhe e não usa no plano.
+    id_outro, headers_outro = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    id_cliente_outro, _ = criar_cliente_logado(taco, cpf=CPF_CARLA, email="carla@example.com", id_nutricionista=id_outro)
+    assert achar(taco, headers_outro, "bolo de banana fit") == []
+    assert taco.get(f"/alimentos/{id_bolo}", headers=headers_outro).status_code == 404
+    item = {"id_alimento": id_bolo, "quantidade": 80, "unidade_medida": "g", "nome_refeicao": "Lanche", "horario": "16:00"}
+    plano_outro = taco.post(f"/profissional/clientes/{id_cliente_outro}/planos", headers=headers_outro,
+                            json={"nome_plano": "Teste", "itens": [item]})
+    assert plano_outro.status_code == 400
+
+    # O autor usa o alimento no plano do próprio cliente, como um alimento da TACO.
+    id_cliente, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    plano = taco.post(f"/profissional/clientes/{id_cliente}/planos", headers=headers,
+                      json={"nome_plano": "Plano com receita", "itens": [item], "ativar": True})
+    assert plano.status_code == 201, plano.json
+    # O cliente do autor enxerga o alimento (plano e refeições) e o modo de preparo.
+    assert taco.get(f"/alimentos/{id_bolo}", headers=headers_cliente).json["modo_preparo"] == preparo
+
+
+def test_alimento_proprio_sem_modo_de_preparo_e_limite(taco):
+    _, headers = criar_nutricionista_logado(taco)
+    base = {"nome": "Iogurte caseiro", "categoria": "Laticínios", "nutrientes": {"Energia": 60}}
+    sem = taco.post("/alimentos", headers=headers, json=base)
+    assert sem.status_code == 201
+    assert taco.get(f"/alimentos/{sem.json['id']}", headers=headers).json["modo_preparo"] is None
+    longo = dict(base, nome="Outro", modo_preparo="x" * 5001)
+    assert taco.post("/alimentos", headers=headers, json=longo).status_code == 400
+    # Alimento da TACO não tem modo de preparo.
+    [arroz] = achar(taco, headers, "arroz integral cozido")
+    assert taco.get(f"/alimentos/{arroz['id']}", headers=headers).json["modo_preparo"] is None
+
+
+def test_sem_tabela_de_preparo_a_busca_e_o_cadastro_simples_continuam(taco):
+    """Antes da migração 004, só o modo de preparo fica indisponível."""
+    from sqlalchemy import text
+
+    _, headers = criar_nutricionista_logado(taco)
+    db.session.execute(text("DROP TABLE alimento_preparo"))
+    db.session.commit()
+    assert len(achar(taco, headers, "arroz integral cozido")) == 1
+    novo = taco.post("/alimentos", headers=headers, json={"nome": "Suco verde", "categoria": "Bebidas", "nutrientes": {"Energia": 30}})
+    assert novo.status_code == 201
+    assert taco.get(f"/alimentos/{novo.json['id']}", headers=headers).json["modo_preparo"] is None

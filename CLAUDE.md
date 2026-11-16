@@ -119,7 +119,7 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 
 ## Banco de dados e migrações
 
-- **`sql/verdiva.sql`:** schema completo (29 tabelas), estilo dump do Workbench. Tem `DROP TABLE`: serve só
+- **`sql/verdiva.sql`:** schema completo (30 tabelas), estilo dump do Workbench. Tem `DROP TABLE`: serve só
   para banco novo e vazio.
   - Toda mudança de schema entra nele **e** numa migração incremental.
   - Atualize `TOTAL_TABELAS_ESPERADO` em `scripts/verificar_banco.py` e a contagem no `backend/README.md`.
@@ -129,6 +129,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - `002_foto_perfil_e_meta_hidratacao.sql`: aplicada em produção.
   - `003_cpf_registro.sql`: aplicada em produção em 11/11/2026. Cria `cpf_registro`, copia os CPFs
     existentes e lista os CPFs que já estavam repetidos.
+  - `004_alimento_preparo.sql`: cria `alimento_preparo` (modo de preparo do alimento próprio).
+    **Pendente em produção:** sem ela, só salvar um alimento com modo de preparo dá erro.
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -197,7 +199,15 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     saúde.
   - A versão é `VERSAO_TERMOS` (igual no back e no front), registrada em `consentimento_lgpd`.
 - **Base de alimentos:** TACO importada. A **TBCA não é importada** (a licença USP/FoRC proíbe reprodução);
-  ela aparece só como link. O profissional pode cadastrar "alimento próprio" com referência.
+  ela aparece só como link.
+- **Alimento próprio do nutricionista** (Alimentos → "+ Alimento próprio"): nome, categoria, preparo,
+  referência, **modo de preparo** e tabela nutricional por 100 g. Entra no plano alimentar como um da TACO.
+  - **Exclusivo de quem criou:** outros nutricionistas não acham na busca, não abrem (404) e não usam em
+    plano (400). Os clientes do autor também o veem, para o plano e as refeições funcionarem.
+  - O modo de preparo fica na tabela `alimento_preparo`, separada de `alimento`. Por quê: toda busca da
+    TACO lê `alimento`; se uma coluna nova faltasse no banco, a busca quebraria para todos.
+  - O formulário e o detalhe abrem **acima** da lista. Antes abriam no fim da página e o botão parecia não
+    funcionar.
 - **Logout:** confirma ("Deseja sair?") e apaga o token no navegador. O JWT segue válido até expirar.
 
 ## Convenções
@@ -279,6 +289,9 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   (cliente e profissional).
 - 2026-11-12 · `830b42e` · Cliente escolhe o nutricionista só pelo CRN; API sem lista pública.
 - 2026-11-13 · `45cdf90` · CLAUDE.md com o contexto do projeto.
-- 2026-11-13 · (este commit) · Códigos por e-mail não chegavam: o Gmail recusa a senha de app (535).
+- 2026-11-13 · `8e95b4a` · Códigos por e-mail não chegavam: o Gmail recusa a senha de app (535).
   A troca da senha é com o Glauber (Google + Vercel). No código: falha no envio desfaz o código, que não
   conta mais no limite de envios (antes, depois de corrigir a senha, novos pedidos eram ignorados por até 1 h).
+- 2026-11-16 · (este commit) · Alimento próprio exclusivo do nutricionista, com modo de preparo (tabela
+  `alimento_preparo`, migração 004) e tabela nutricional; formulário e detalhe abrem acima da lista.
+  O commit `7abbe50`, feito em outra máquina, nunca chegou ao GitHub; esta versão o substitui.

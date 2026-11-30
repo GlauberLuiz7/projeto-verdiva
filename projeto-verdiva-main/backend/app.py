@@ -32,6 +32,34 @@ def _validar_configuracao(app):
         )
 
 
+def _provedor_do_banco(host):
+    """Só o provedor (nunca o endereço completo), para saber qual banco o site está usando."""
+    host = host.lower()
+    if "tidbcloud" in host:
+        return "TiDB Cloud"
+    if "aivencloud" in host:
+        return "Aiven"
+    if host in ("localhost", "127.0.0.1"):
+        return "local"
+    return "outro" if host else "não configurado"
+
+
+def _motivo_falha_banco(exc):
+    """Tipo do erro de conexão, sem senha nem endereço (para diagnóstico em /health/db)."""
+    original = getattr(exc, "orig", exc)
+    codigo = original.args[0] if getattr(original, "args", None) and isinstance(original.args[0], int) else None
+    texto = str(original).lower()
+    if codigo == 1045:
+        return "usuário ou senha recusados (DB_USER/DB_PASSWORD)"
+    if codigo == 1049:
+        return "o banco de DB_NAME não existe"
+    if "ssl" in texto or "certificate" in texto or "tls" in texto:
+        return "falha na conexão segura (DB_SSL/DB_SSL_CA)"
+    if codigo in (2003, 2005, 2006, 2013) or "getaddrinfo" in texto:
+        return "endereço do banco inacessível (DB_HOST/DB_PORT)"
+    return type(original).__name__ + (f" {codigo}" if codigo else "")
+
+
 def create_app(config_class=Config):
     app = Flask(__name__)
     app.config.from_object(config_class)
@@ -92,9 +120,14 @@ def create_app(config_class=Config):
             with db.engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
             return jsonify(status="ok", database="connected"), 200
-        except SQLAlchemyError:
+        except SQLAlchemyError as exc:
             app.logger.exception("Falha ao verificar a conexão com o banco")
-            return jsonify(status="error", message="Não foi possível conectar ao banco."), 503
+            return jsonify(
+                status="error",
+                message="Não foi possível conectar ao banco.",
+                motivo=_motivo_falha_banco(exc),
+                provedor=_provedor_do_banco(app.config.get("DB_HOST") or ""),
+            ), 503
 
     return app
 

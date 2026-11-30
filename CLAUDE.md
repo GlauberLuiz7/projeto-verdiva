@@ -37,7 +37,7 @@ Fonte: conversas com o Glauber (out–nov/2026), histórico do git e o código.
 |---|---|
 | Frontend | React 19 + Vite 6, roteador próprio (History API), CSS puro em um arquivo |
 | Backend | Flask 3, Flask-SQLAlchemy, Flask-JWT-Extended, Flask-Mail, PyMySQL |
-| Banco | MySQL 8 (local no desenvolvimento; Aiven na nuvem, com SSL) |
+| Banco | MySQL 8 no desenvolvimento; **TiDB Cloud Starter** (MySQL compatível, grátis, SSL) em produção desde 30/11/2026 |
 | Deploy | Vercel (Services: frontend + backend) |
 | Testes | pytest (SQLite em memória) |
 
@@ -104,7 +104,13 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 - `vercel_app.py` remove o prefixo `/api`, então as rotas do Flask não têm `/api` (igual ao proxy do Vite).
 - **Todo push na `main` publica automaticamente.** O status aparece no GitHub (contexto "Vercel"). Para
   conferir: `gh api repos/GlauberLuiz7/projeto-verdiva/commits/<sha>/status`.
-- **Banco de produção:** MySQL no Aiven, com SSL.
+- **Banco de produção: TiDB Cloud Starter** (plano grátis, $0, AWS us-east-1, perto da Vercel iad1), banco
+  `verdiva`, porta 4000, `DB_SSL=true` e `DB_SSL_CA` vazio (conexão criptografada).
+  - O **Aiven** foi usado até 30/11/2026, quando o período de teste acabou e o serviço foi desligado (pede
+    cartão). Os dados de lá **não foram migrados**: o TiDB começou com as 30 tabelas e a TACO.
+  - `/api/health/db` mostra `provedor` (TiDB Cloud/Aiven/local) e `motivo` da falha (senha recusada, banco
+    inexistente, endereço inacessível, SSL), sem expor endereço nem senha.
+  - Antes, com o Aiven:
   - Com `DB_SSL=true`, `DB_SSL_CA` aceita o caminho do `ca.pem` ou o próprio conteúdo do certificado. Na
     Vercel vai o conteúdo, que é gravado num arquivo temporário.
   - O Glauber vê o banco pelo **Navicat** (e pelo Workbench).
@@ -262,6 +268,9 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Testar antes de commitar e mostrar o que foi testado.
   - Explicar passo a passo quando ele precisar executar algo.
   - Mudanças pequenas e focadas.
+- **Cuidado com abas antigas no VS Code:** em 30/11, `.env`, `.env.vercel` e `components.jsx` foram
+  sobrescritos por versões antigas (provavelmente abas abertas sendo salvas). Antes de commitar, conferir o
+  `git diff`; se um arquivo voltou no tempo, restaurar com `git restore`.
 - **Limite do computador:** só ~3,6 GB de RAM (às vezes 0,1 GB livre). Builds e navegador de teste podem
   ficar lentos ou travar; isso não é bug do código.
 
@@ -327,3 +336,6 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-11-30 · (este commit) · IA de foto da refeição com Gemini: análise que só reconhece alimentos e gramas,
   ligação com a TACO, revisão pelo cliente, registro em `analise_foto_refeicao`/`alimento_identificado` e
   selo no diário. Política de Privacidade 2026-11-v2. Sem migração (as tabelas já existiam).
+- 2026-11-30 · `8a8d470` · IA de foto (ver linha anterior) publicada.
+- 2026-11-30 · (este commit) · Aiven desligado (fim do teste); produção migra para o TiDB Cloud. `/health/db`
+  passa a informar provedor e motivo da falha.

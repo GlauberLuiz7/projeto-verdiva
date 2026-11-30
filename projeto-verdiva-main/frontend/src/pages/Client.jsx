@@ -7,6 +7,7 @@ import { GraficoEvolucao } from '../GraficoEvolucao.jsx';
 import { MetaAguaCliente } from '../MetaAgua.jsx';
 import { DiarioView, NovaRefeicao } from './Diario.jsx';
 import { PlanoVisualizacao } from './Planos.jsx';
+import { ResumoAcompanhamento } from '../ResumoAcompanhamento.jsx';
 import { TabelaAvaliacoes } from './Professional.jsx';
 
 function ClientHeader({ current }) {
@@ -113,14 +114,10 @@ export function ClientDashboard({ current }) {
   return (
     <ClientLayout current={current}>
       <h1 style={{ fontSize: 26 }}>Seu acompanhamento</h1>
-      <p className="date" style={{ marginTop: 6 }}>As informações do seu plano aparecerão aqui.</p>
+      <p className="date" style={{ marginTop: 6 }}>Suas consultas, cálculos e anamnese, com as datas em que foram feitos.</p>
       <NutricionistaPanel />
       <MetaAguaCliente />
-      <section className="panel">
-        <EmptyState title="Ainda não há informações disponíveis">
-          Quando seu profissional iniciar o acompanhamento, seu plano e suas orientações serão exibidos nesta área.
-        </EmptyState>
-      </section>
+      <ResumoAcompanhamento />
       <section className="panel" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
         <div><h3 style={{ marginBottom: 6 }}>Registrar uma refeição</h3><p style={{ color: 'var(--text-muted)', fontSize: 13.5 }}>Registre uma refeição para consultar depois.</p></div>
         <Link className="btn btn-primary btn-inline" to="/cliente/refeicoes">Registrar refeição</Link>

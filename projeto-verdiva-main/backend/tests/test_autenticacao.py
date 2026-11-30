@@ -1536,3 +1536,23 @@ def test_apagar_refeicao_feita_por_foto_com_chaves_estrangeiras_ligadas(taco, mo
     assert taco.delete(f"/cliente/refeicoes/{id_manual}", headers=headers).status_code == 200
     assert Refeicao.query.count() == 0 and ItemRefeicao.query.count() == 0 and ResumoNutricionalRefeicao.query.count() == 0
     db.session.execute(text("PRAGMA foreign_keys=OFF"))
+
+
+
+def test_cliente_ve_a_propria_anamnese_sem_as_observacoes_do_profissional(client):
+    id_nutri, headers_nutri = criar_nutricionista_logado(client)
+    id_cliente, headers = criar_cliente_logado(client, id_nutricionista=id_nutri)
+    assert client.get("/cliente/anamnese", headers=headers).json == {"anamnese": None, "total": 0}
+
+    url = f"/profissional/clientes/{id_cliente}/anamnese"
+    client.post(url, headers=headers_nutri, json={"historico_saude": "Gastrite", "observacoes": "nota interna"})
+    client.post(url, headers=headers_nutri, json={"historico_saude": "Gastrite controlada", "qualidade_sono": "Boa",
+                                                  "observacoes": "anotação só do nutricionista"})
+    r = client.get("/cliente/anamnese", headers=headers).json
+    assert r["total"] == 2 and r["anamnese"]["historico_saude"] == "Gastrite controlada"  # a mais recente
+    assert r["anamnese"]["qualidade_sono"] == "Boa" and r["anamnese"]["data"]
+    assert "observacoes" not in r["anamnese"]
+    # Outro cliente não vê esta anamnese; profissional não usa a rota do cliente.
+    _, headers_outro = criar_cliente_logado(client, cpf=CPF_CARLA, email="carla@example.com")
+    assert client.get("/cliente/anamnese", headers=headers_outro).json["anamnese"] is None
+    assert client.get("/cliente/anamnese", headers=headers_nutri).status_code == 403

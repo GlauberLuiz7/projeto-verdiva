@@ -497,3 +497,35 @@
     .revisao-ia-foto{width:64px;height:64px;}
     .revisao-ia-lista select{font-size:16px;width:100%;}
   }
+
+  /* ---------- Tela inicial do cliente: resumo do acompanhamento ---------- */
+  .resumo-panel .panel-head{gap:12px;flex-wrap:wrap;}
+  .resumo-panel .panel-head h3{margin:0;}
+  .linha-tempo{list-style:none;margin:0;padding:0;}
+  .linha-tempo li{display:grid;grid-template-columns:96px 1fr;gap:14px;padding:10px 0 10px 14px;border-left:2px solid var(--sage-light);position:relative;}
+  .linha-tempo li::before{content:"";position:absolute;left:-6px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--gold);}
+  .linha-tempo li + li{border-top:1px dashed var(--border);}
+  .linha-tempo-data{font-weight:700;font-size:13.5px;color:var(--dark-2);}
+  .linha-tempo strong{display:block;font-size:14px;}
+  .linha-tempo-detalhe{display:block;font-size:13px;color:var(--text-muted);margin-top:2px;}
+  .resumo-grade{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px;}
+  .resumo-medidas{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;margin:0;}
+  .resumo-medidas div{background:var(--bg,#F6F4EC);border:1px solid var(--border);border-radius:8px;padding:10px 12px;}
+  .resumo-medidas dt{font-size:12px;color:var(--text-muted);}
+  .resumo-medidas dd{margin:2px 0 0;font-size:17px;font-weight:700;}
+  .resumo-calculos{list-style:none;margin:0;padding:0;}
+  .resumo-calculos li{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:9px 0;border-bottom:1px solid var(--border);}
+  .resumo-calculos li span{font-size:13.5px;}
+  .resumo-calculos li strong{font-size:14px;text-align:right;}
+  .resumo-calculos li em{grid-column:1 / -1;font-style:normal;font-size:12.5px;color:var(--text-muted);}
+  .resumo-nota,.resumo-vazio{font-size:12.5px;color:var(--text-muted);margin-top:12px;}
+  .resumo-anamnese{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px;margin:0;}
+  .resumo-anamnese dt{font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em;}
+  .resumo-anamnese dd{margin:4px 0 0;font-size:14px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere;}
+  @media (max-width:900px){
+    .resumo-grade{grid-template-columns:1fr;}
+  }
+  @media (max-width:640px){
+    .resumo-anamnese{grid-template-columns:1fr;}
+    .linha-tempo li{grid-template-columns:1fr;gap:2px;}
+  }

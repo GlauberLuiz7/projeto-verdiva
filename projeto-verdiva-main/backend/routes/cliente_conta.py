@@ -3,7 +3,7 @@
 from flask import Blueprint, g, jsonify
 
 from extensions import db
-from models import Cliente, MetaHidratacao
+from models import CAMPOS_ANAMNESE, AnamneseNutricional, Cliente, MetaHidratacao
 from routes.comum import avaliacoes_do_cliente, buscar_nutricionista, erro, json_body, meta_agua_dict, tratar_banco
 from security import papel_requerido
 
@@ -68,3 +68,23 @@ def vincular_nutricionista():
 def minha_meta_agua():
     """Meta diária de água definida pelo profissional (tela inicial do cliente)."""
     return jsonify(meta=meta_agua_dict(db.session.get(MetaHidratacao, g.usuario_id))), 200
+
+
+@cliente_bp.get("/anamnese")
+@papel_requerido("cliente")
+@tratar_banco
+def minha_anamnese():
+    """Anamnese mais recente do cliente logado, com a data (tela inicial do cliente).
+
+    O campo "observacoes" fica de fora: é anotação interna do profissional (mesma regra das avaliações).
+    """
+    consulta = AnamneseNutricional.query.filter_by(id_cliente=g.usuario_id)
+    ultima = consulta.order_by(AnamneseNutricional.data_anamnese.desc(), AnamneseNutricional.id_anamnese.desc()).first()
+    if ultima is None:
+        return jsonify(anamnese=None, total=0), 200
+    campos = {campo: getattr(ultima, campo) for campo in CAMPOS_ANAMNESE if campo != "observacoes"}
+    return jsonify(
+        anamnese=dict(data=ultima.data_anamnese.isoformat() if ultima.data_anamnese else None, **campos),
+        total=consulta.count(),
+    ), 200
+

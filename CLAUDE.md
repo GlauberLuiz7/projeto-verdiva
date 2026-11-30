@@ -207,6 +207,13 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     único (escalas diferentes não se misturam).
   - Tem dica de valor ao passar o mouse, tocar ou usar as setas.
   - Na aba "Avaliação corporal" do profissional também.
+- **Painel inicial do cliente** (`ResumoAcompanhamento.jsx`): linha do tempo com as datas das consultas
+  (cada avaliação corporal), da anamnese e do início do plano; última avaliação; cálculos (IMC, peso saudável,
+  TMB Mifflin, cintura, RCQ, com as fórmulas de `calculos.js`) e a anamnese mais recente.
+  - Não existe agenda de consultas no site: "consulta" = avaliação registrada pelo profissional.
+  - O cliente não vê as `observacoes` da anamnese nem da avaliação (anotações internas do profissional).
+    `GET /cliente/anamnese` devolve a mais recente e o total.
+  - Os cálculos aparecem como estimativa, com aviso de que quem orienta é o nutricionista.
 - **Termos de Uso (`/termos`) e Política de Privacidade (`/privacidade`)**, no padrão LGPD, marcados como
   **projeto acadêmico** (sem CNPJ).
   - O cadastro tem 2 caixas obrigatórias: aceite dos termos e consentimento específico para dados de
@@ -296,7 +303,6 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - RN01/RN02: contratos e acesso após o vencimento.
   - RN04: aprovação do profissional antes de aparecer.
   - RF01: formação e especialidades no cadastro do profissional.
-- **Painel inicial do cliente:** ainda tem um bloco fixo "Ainda não há informações disponíveis".
 - **Termos novos (2026-11-v1):** quem se cadastrou antes não deu o novo aceite (não há fluxo de re-aceite).
 - **Segurança e contas:**
   - Logout sem revogação do JWT (rascunho em `sql/001`).
@@ -354,3 +360,5 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-11-30 · CLAUDE.md: IA de foto confirmada no ar; login lento explicado (cold start) e como evitar.
 - 2026-11-30 · (este commit) · Corrige "Apagar refeição" para refeições feitas por foto: apaga antes a análise da IA
   (`alimento_identificado`, `analise_foto_refeicao`), que a FK RESTRICT do MySQL/TiDB bloqueava (503).
+- 2026-11-30 · (este commit) · Painel inicial do cliente com consultas (avaliações), anamnese, cálculos e as datas;
+  `GET /cliente/anamnese` (sem as observações do profissional).

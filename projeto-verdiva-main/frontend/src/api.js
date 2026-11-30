@@ -284,6 +284,11 @@ export async function listarMinhasAvaliacoes() {
   return (await request('/cliente/avaliacoes', { authenticated: true })).avaliacoes;
 }
 
+/** Anamnese mais recente do cliente logado (sem as observações do profissional) e o total de registros. */
+export function obterMinhaAnamnese() {
+  return request('/cliente/anamnese', { authenticated: true });
+}
+
 export async function obterMeuPlano() {
   return (await request('/cliente/plano', { authenticated: true })).plano;
 }

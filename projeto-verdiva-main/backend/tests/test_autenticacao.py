@@ -1506,3 +1506,33 @@ def test_ligacao_da_ia_com_a_taco_nomes_do_dia_a_dia(taco):
         assert primeiro("peito de frango grelhado") == "Frango, peito, sem pele, grelhado"
         assert primeiro("aipim frito") == "Mandioca, frita"
         assert primeiro("molho especial da casa") is None
+
+
+
+def test_apagar_refeicao_feita_por_foto_com_chaves_estrangeiras_ligadas(taco, monkeypatch):
+    """No MySQL/TiDB as FKs são RESTRICT: apagar a refeição sem apagar a análise da IA falhava (503)."""
+    from sqlalchemy import text
+
+    from models import AlimentoIdentificado, AnaliseFotoRefeicao, ItemRefeicao, Refeicao, ResumoNutricionalRefeicao
+
+    db.session.execute(text("PRAGMA foreign_keys=ON"))  # o SQLite dos testes passa a barrar como o MySQL
+    _, headers = criar_cliente_logado(taco)
+    _ia_ligada(taco, monkeypatch, [
+        {"nome": "arroz branco cozido", "quantidade_g": 150, "confianca": 0.9},
+        {"nome": "feijão carioca cozido", "quantidade_g": 100, "confianca": 0.8},
+    ])
+    analise = taco.post("/cliente/refeicoes/analisar-foto", headers=headers, json={"imagem": FOTO_JPEG}).json
+    itens = [{"id_alimento": i["id_alimento"], "quantidade": i["quantidade_g"], "unidade_medida": "g"} for i in analise["itens"]]
+    por_foto = taco.post("/cliente/refeicoes", headers=headers, json={"nome_refeicao": "Almoço", "analise_ia": analise["analise"], "itens": itens})
+    manual = taco.post("/cliente/refeicoes", headers=headers, json={"nome_refeicao": "Lanche", "itens": itens[:1]})
+    assert por_foto.status_code == 201 and manual.status_code == 201
+    id_foto, id_manual = [r["id"] for r in manual.json["refeicoes"]]
+    assert AnaliseFotoRefeicao.query.count() == 1 and AlimentoIdentificado.query.count() == 2
+
+    r = taco.delete(f"/cliente/refeicoes/{id_foto}", headers=headers)
+    assert r.status_code == 200, r.json
+    assert [x["id"] for x in r.json["refeicoes"]] == [id_manual]
+    assert AnaliseFotoRefeicao.query.count() == 0 and AlimentoIdentificado.query.count() == 0
+    assert taco.delete(f"/cliente/refeicoes/{id_manual}", headers=headers).status_code == 200
+    assert Refeicao.query.count() == 0 and ItemRefeicao.query.count() == 0 and ResumoNutricionalRefeicao.query.count() == 0
+    db.session.execute(text("PRAGMA foreign_keys=OFF"))

@@ -198,6 +198,12 @@ def apagar_refeicao(id_refeicao):
     if refeicao is None:
         return erro("Refeição não encontrada.", 404)
     dia = refeicao.data_hora.date()
+    # Tudo que aponta para a refeição tem FK com ON DELETE RESTRICT: apaga antes, dos "filhos" para o "pai".
+    # Refeição feita por foto também tem análise da IA (analise_foto_refeicao -> alimento_identificado).
+    ids_analise = [a.id_analise for a in AnaliseFotoRefeicao.query.filter_by(id_refeicao=id_refeicao)]
+    if ids_analise:
+        AlimentoIdentificado.query.filter(AlimentoIdentificado.id_analise.in_(ids_analise)).delete(synchronize_session=False)
+        AnaliseFotoRefeicao.query.filter(AnaliseFotoRefeicao.id_analise.in_(ids_analise)).delete(synchronize_session=False)
     ItemRefeicao.query.filter_by(id_refeicao=id_refeicao).delete()
     ResumoNutricionalRefeicao.query.filter_by(id_refeicao=id_refeicao).delete()
     db.session.delete(refeicao)

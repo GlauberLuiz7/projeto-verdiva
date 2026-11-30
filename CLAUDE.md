@@ -258,6 +258,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Sempre `@papel_requerido`. Só SQLAlchemy ORM, sem SQL montado à mão.
   - Serializers compartilhados ficam em `routes/comum.py`.
 - **Testes:** cada mudança de API ganha teste em `tests/test_autenticacao.py`. Não esconder falhas.
+  - O SQLite dos testes **não aplica chaves estrangeiras** por padrão; o MySQL/TiDB sim (todas `RESTRICT`).
+    Para testar exclusões, ligue `PRAGMA foreign_keys=ON` no teste (ver o de apagar refeição por foto).
 - **Frontend:**
   - Componentes funcionais. Sem bibliotecas novas sem necessidade (o gráfico e o recorte de foto são
     próprios).
@@ -349,4 +351,6 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   ou `:porta` (erros comuns no painel da Vercel); `/health/db` mostra porta, DNS, SSL e nome do banco.
 - 2026-11-30 · (este commit) · IA de foto passa a usar primeiro o Gemini **lite** (1,6 s, mesma qualidade); os flash completos ficam de reserva.
 - 2026-11-30 · `2f4c516` · IA de foto com o Gemini lite primeiro: testada e funcionando no site publicado.
-- 2026-11-30 · (este commit) · CLAUDE.md: IA de foto confirmada no ar; login lento explicado (cold start) e como evitar.
+- 2026-11-30 · CLAUDE.md: IA de foto confirmada no ar; login lento explicado (cold start) e como evitar.
+- 2026-11-30 · (este commit) · Corrige "Apagar refeição" para refeições feitas por foto: apaga antes a análise da IA
+  (`alimento_identificado`, `analise_foto_refeicao`), que a FK RESTRICT do MySQL/TiDB bloqueava (503).

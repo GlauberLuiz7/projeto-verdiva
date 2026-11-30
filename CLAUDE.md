@@ -116,6 +116,10 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - O Glauber vê o banco pelo **Navicat** (e pelo Workbench).
 - **Mudança de schema em produção:** rode a migração **antes** do push que depende dela.
 - Depois do deploy: `/api/health` e `/api/health/db` devem responder 200.
+- **Login lento no primeiro acesso = cold start** (medido em 30/11): com o servidor ativo, cada chamada da API leva
+  ~0,4 s e a conferência de senha (scrypt) ~0,12 s. Depois de minutos parado, a Vercel desliga o backend e o
+  primeiro acesso espera ele religar (Python + Flask + conexão TLS com o TiDB). Solução sem código: um serviço
+  gratuito (ex.: cron-job.org) acessando `/api/health/db` a cada 5 min. No dia da apresentação, abrir o site antes.
 - **E-mail** (código de recuperação de senha e vínculo profissional–cliente): Gmail por SMTP
   (`MAIL_SERVER`, `MAIL_PORT` 587, TLS), usando uma **senha de app** do Google em `MAIL_PASSWORD`.
   - Se os códigos não chegarem, teste o login SMTP com as credenciais do `.env.vercel`, sem enviar nada.
@@ -279,7 +283,7 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 ## Pendências e ideias futuras
 
 - **IA de foto — próximos passos:**
-  - Testada com foto real em 30/11 (5 alimentos, 90–95% de confiança). Falta `GEMINI_API_KEY` na Vercel + Redeploy.
+  - **Funcionando no site publicado** (30/11/2026), testada pelo Glauber: `GEMINI_API_KEY` na Vercel e modelo lite primeiro.
   - Hoje o profissional **vê** o selo, mas ainda não **edita** a refeição do cliente.
   - Não há limite de análises por cliente (custo/cota do Gemini).
 - **E-mail (código de recuperação e de vínculo):** em 30/11 a senha de app nos `.env` locais ainda era
@@ -344,3 +348,5 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-11-30 · (este commit) · `config.py` limpa espaços/aspas e aceita `DB_HOST` colado com `mysql://`, `https://`
   ou `:porta` (erros comuns no painel da Vercel); `/health/db` mostra porta, DNS, SSL e nome do banco.
 - 2026-11-30 · (este commit) · IA de foto passa a usar primeiro o Gemini **lite** (1,6 s, mesma qualidade); os flash completos ficam de reserva.
+- 2026-11-30 · `2f4c516` · IA de foto com o Gemini lite primeiro: testada e funcionando no site publicado.
+- 2026-11-30 · (este commit) · CLAUDE.md: IA de foto confirmada no ar; login lento explicado (cold start) e como evitar.

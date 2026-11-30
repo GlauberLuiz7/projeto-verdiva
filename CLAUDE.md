@@ -89,7 +89,7 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Backend: `FLASK_SECRET_KEY`, `JWT_SECRET_KEY`, `JWT_ACCESS_TOKEN_MINUTES`, `FLASK_DEBUG`, `DB_HOST`,
     `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA`, `MAIL_SERVER`, `MAIL_PORT`,
     `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_DEFAULT_SENDER`,
-    `GEMINI_API_KEY` (chave do Google AI Studio), `GEMINI_MODEL` (padrão `gemini-3.8-flash,gemini-3.5-flash,gemini-3.7-flash,gemini-3.5-flash-lite`; lista
+    `GEMINI_API_KEY` (chave do Google AI Studio), `GEMINI_MODEL` (padrão `gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-3.8-flash,gemini-3.5-flash`; lista
     "principal,reserva": se o principal der 503/500/504 duas vezes, 404 ou demorar mais de 20 s, usa o próximo; prazo total de 45 s).
   - Frontend: `VITE_API_BASE_URL` (padrão `/api`); no `vite.config.js`, `VERDIVA_API_URL`.
   - Arquivos locais (no `.gitignore`): `backend/.env` (banco local), `backend/.env.nuvem` e
@@ -239,6 +239,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     Chamada por REST (urllib), sem biblioteca nova. Tempo-limite de 20 s por modelo e 45 s no total.
   - **Modelos:** o `gemini-2.5-flash` não está mais disponível para chaves novas (404); o padrão passou a
     `gemini-3.8-flash`, que às vezes responde 503 ("high demand"). Por isso há tentativa de novo e modelo reserva.
+  - Em 30/11 todos os "flash" completos davam 503 e levavam a análise a 43 s; os **lite** respondiam em ~1,6 s
+    com o mesmo resultado (5 alimentos, gramas e confiança iguais). Por isso o padrão começa pelo lite.
 - **Logout:** confirma ("Deseja sair?") e apaga o token no navegador. O JWT segue válido até expirar.
 
 ## Convenções
@@ -341,3 +343,4 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   passa a informar provedor e motivo da falha.
 - 2026-11-30 · (este commit) · `config.py` limpa espaços/aspas e aceita `DB_HOST` colado com `mysql://`, `https://`
   ou `:porta` (erros comuns no painel da Vercel); `/health/db` mostra porta, DNS, SSL e nome do banco.
+- 2026-11-30 · (este commit) · IA de foto passa a usar primeiro o Gemini **lite** (1,6 s, mesma qualidade); os flash completos ficam de reserva.

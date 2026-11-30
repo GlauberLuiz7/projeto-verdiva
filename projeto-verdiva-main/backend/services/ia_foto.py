@@ -109,7 +109,7 @@ def _limpar_resposta(itens):
     return limpos
 
 
-MODELO_PADRAO = "gemini-3.8-flash"
+MODELO_PADRAO = "gemini-3.5-flash-lite"
 SOBRECARGA = (500, 503, 504)
 
 

@@ -337,5 +337,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   ligação com a TACO, revisão pelo cliente, registro em `analise_foto_refeicao`/`alimento_identificado` e
   selo no diário. Política de Privacidade 2026-11-v2. Sem migração (as tabelas já existiam).
 - 2026-11-30 · `8a8d470` · IA de foto (ver linha anterior) publicada.
-- 2026-11-30 · (este commit) · Aiven desligado (fim do teste); produção migra para o TiDB Cloud. `/health/db`
+- 2026-11-30 · `8272a16` · Aiven desligado (fim do teste); produção migra para o TiDB Cloud. `/health/db`
   passa a informar provedor e motivo da falha.
+- 2026-11-30 · (este commit) · `config.py` limpa espaços/aspas e aceita `DB_HOST` colado com `mysql://`, `https://`
+  ou `:porta` (erros comuns no painel da Vercel); `/health/db` mostra porta, DNS, SSL e nome do banco.

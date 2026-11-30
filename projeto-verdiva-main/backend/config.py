@@ -10,6 +10,22 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def _limpo(name, default=""):
+    """Valor da variável sem espaços nem aspas em volta (erros comuns ao colar no painel da Vercel)."""
+    valor = os.getenv(name)
+    if valor is None:
+        return default
+    return valor.strip().strip('"').strip("'").strip()
+
+
+def _host_do_banco():
+    """DB_HOST tolerante a cópia: aceita "mysql://host:4000/", "https://host" ou "host:4000"."""
+    host = _limpo("DB_HOST", "localhost")
+    host = host.split("://", 1)[-1].split("/", 1)[0]
+    host = host.rsplit("@", 1)[-1]
+    return host.split(":", 1)[0] if host.count(":") == 1 else host
+
+
 def _bool_from_env(name, default=False):
     value = os.getenv(name)
     return default if value is None else value.strip().lower() in {"1", "true", "yes", "on"}
@@ -40,11 +56,11 @@ class Config:
     JWT_ACCESS_TOKEN_EXPIRES = int(os.getenv("JWT_ACCESS_TOKEN_MINUTES", "30")) * 60
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    DB_HOST = os.getenv("DB_HOST", "localhost")
-    DB_PORT = os.getenv("DB_PORT", "3306")
-    DB_NAME = os.getenv("DB_NAME", "")
-    DB_USER = os.getenv("DB_USER", "")
-    DB_PASSWORD = os.getenv("DB_PASSWORD", "")
+    DB_HOST = _host_do_banco()
+    DB_PORT = _limpo("DB_PORT", "3306")
+    DB_NAME = _limpo("DB_NAME", "")
+    DB_USER = _limpo("DB_USER", "")
+    DB_PASSWORD = os.getenv("DB_PASSWORD", "")  # senha não é alterada (pode ter espaço de propósito)
 
     # quote_plus protege caracteres especiais em usuário e senha na URL.
     # Com DB_NAME vazio a aplicação ainda inicia, mas não escolhe outro banco;

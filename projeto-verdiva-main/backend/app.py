@@ -44,6 +44,23 @@ def _provedor_do_banco(host):
     return "outro" if host else "não configurado"
 
 
+def _detalhes_conexao(config):
+    """Dados seguros para diagnóstico: porta, se o endereço existe (DNS), se o SSL está ligado e o banco.
+
+    Nunca devolve o endereço completo, o usuário nem a senha.
+    """
+    import socket
+
+    host = config.get("DB_HOST") or ""
+    try:
+        socket.getaddrinfo(host, None)
+        dns = "ok"
+    except OSError:
+        dns = "endereço não encontrado"
+    return dict(porta=str(config.get("DB_PORT")), dns=dns, ssl=bool(config.get("DB_SSL")),
+                banco=config.get("DB_NAME") or "(vazio)", tamanho_host=len(host))
+
+
 def _motivo_falha_banco(exc):
     """Tipo do erro de conexão, sem senha nem endereço (para diagnóstico em /health/db)."""
     original = getattr(exc, "orig", exc)
@@ -127,6 +144,7 @@ def create_app(config_class=Config):
                 message="Não foi possível conectar ao banco.",
                 motivo=_motivo_falha_banco(exc),
                 provedor=_provedor_do_banco(app.config.get("DB_HOST") or ""),
+                detalhes=_detalhes_conexao(app.config),
             ), 503
 
     return app

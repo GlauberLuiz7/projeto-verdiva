@@ -8,8 +8,8 @@ import { Link } from '../context.jsx';
  * endereço, foro e encarregado (DPO) e peça revisão de um advogado.
  * Ao mudar o texto, atualize VERSAO_TERMOS aqui E em backend/routes/autenticacao.py (ficam iguais).
  */
-export const VERSAO_TERMOS = '2026-11-v1';
-const ATUALIZADO_EM = '10 de novembro de 2026';
+export const VERSAO_TERMOS = '2026-11-v2';
+const ATUALIZADO_EM = '30 de novembro de 2026';
 
 export const DADOS_EMPRESA = {
   marca: 'Verdiva',
@@ -174,7 +174,7 @@ const SECOES_PRIVACIDADE = [
           <tr><td>Cadastro e conta</td><td>Nome, CPF, data de nascimento, telefone, e-mail, senha (guardada de forma criptografada) e foto de perfil</td><td>Clientes e profissionais</td></tr>
           <tr><td>Dados profissionais</td><td>Tipo de perfil (estudante ou nutricionista) e número do CRN</td><td>Profissionais</td></tr>
           <tr><td>Dados de saúde (sensíveis)</td><td>Sexo, prática de atividade física, anamnese (histórico de saúde, medicamentos, hábitos, sono, intestino), peso, altura, medidas e composição corporal</td><td>Clientes</td></tr>
-          <tr><td>Alimentação</td><td>Plano alimentar, metas (como a de água), refeições registradas e valores nutricionais calculados</td><td>Clientes</td></tr>
+          <tr><td>Alimentação</td><td>Plano alimentar, metas (como a de água), refeições registradas (inclusive por foto, sem guardar a imagem) e valores nutricionais calculados</td><td>Clientes</td></tr>
           <tr><td>Consentimento</td><td>Data, hora e versão dos termos aceitos</td><td>Clientes e profissionais</td></tr>
           <tr><td>Dados técnicos</td><td>Registros de acesso (como endereço IP, data e hora), exigidos pelo Marco Civil da Internet, e dados necessários para manter sua sessão</td><td>Todos</td></tr>
         </tbody>
@@ -198,7 +198,7 @@ const SECOES_PRIVACIDADE = [
   ['compartilhamento', 'Com quem compartilhamos', <>
     <ul>
       <li><strong>Profissional vinculado:</strong> vê os dados do seu acompanhamento enquanto o vínculo existir. Você escolhe, troca ou remove esse vínculo.</li>
-      <li><strong>Fornecedores que nos ajudam a operar</strong> (hospedagem da aplicação, banco de dados em nuvem e envio de e-mails), contratados com obrigações de segurança e confidencialidade e que só tratam dados conforme nossas instruções.</li>
+      <li><strong>Fornecedores que nos ajudam a operar</strong> (hospedagem da aplicação, banco de dados em nuvem, envio de e-mails e a IA Gemini, do Google, usada só nas fotos de refeição que você enviar), contratados com obrigações de segurança e confidencialidade e que só tratam dados conforme nossas instruções.</li>
       <li><strong>Autoridades</strong>, quando houver obrigação legal ou ordem judicial.</li>
     </ul>
   </>],
@@ -237,7 +237,9 @@ const SECOES_PRIVACIDADE = [
     <p>A plataforma é destinada a maiores de 18 anos. Dados de crianças e adolescentes só podem ser tratados com o consentimento específico de um dos pais ou responsável legal e no melhor interesse do menor (art. 14 da LGPD).</p>
   </>],
   ['ia', 'Inteligência artificial', <>
-    <p>Quando a análise de fotos de refeições estiver disponível, as fotos enviadas serão processadas para identificar alimentos e estimar valores nutricionais. Os resultados são estimativas, revisáveis pelo profissional, e não envolvem decisões automatizadas sobre você. Antes do lançamento, esta Política será atualizada com os detalhes desse tratamento.</p>
+    <p>Ao usar <strong>“Registrar por foto”</strong>, a foto da refeição é reduzida no seu aparelho e enviada ao serviço de inteligência artificial <strong>Gemini, do Google</strong>, só para identificar os alimentos e estimar as quantidades. A {E.marca} <strong>não guarda a foto</strong>: guarda apenas a lista de alimentos reconhecidos, a confiança da estimativa e o que você confirmou ou removeu.</p>
+    <p>Os nutrientes não vêm da IA: cada alimento é ligado à Tabela TACO (ou aos alimentos do seu nutricionista) e calculado pela nossa base. Os resultados são <strong>estimativas</strong>, que você revisa antes de salvar e que ficam marcadas para o seu nutricionista. Não há decisões automatizadas sobre você.</p>
+    <p>O Google pode processar a foto fora do Brasil (veja “Transferência internacional”). Evite fotografar pessoas, documentos ou outras informações além da refeição.</p>
   </>],
   ['encarregado', 'Encarregado pelo tratamento de dados (DPO)', <>
     <p>Por ser um projeto acadêmico, a função de encarregado é exercida pela {E.responsavel}, que pode ser contatada {E.contato}. Em operação comercial, será indicado um encarregado com contato próprio, divulgado nesta página.</p>

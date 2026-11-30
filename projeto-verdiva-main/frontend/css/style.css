@@ -477,3 +477,23 @@
   .food-preparo h4{margin:0 0 6px;}
   .food-preparo p{white-space:pre-line;font-size:14px;line-height:1.6;color:var(--dark-2);}
   @media (max-width:900px){ .food-panel{scroll-margin-top:76px;} }
+
+  /* registro de refeição por foto (IA) */
+  .foto-ia{margin-bottom:16px;}
+  .foto-ia-acao{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;}
+  .foto-ia-acao .btn{gap:8px;}
+  .foto-ia-dica{font-size:12.5px;color:var(--text-muted);}
+  .chip-ia{background:#E3F0F8;color:#1F5F8B;margin-left:8px;vertical-align:middle;font-family:var(--font-body);}
+  .revisao-ia{border:1px solid #BFDCEE;background:#F4F9FC;border-radius:12px;padding:14px 16px;margin-bottom:16px;}
+  .revisao-ia-cabeca{display:flex;gap:14px;align-items:flex-start;}
+  .revisao-ia-foto{width:84px;height:84px;object-fit:cover;border-radius:10px;flex:none;border:1px solid var(--border);}
+  .revisao-ia-titulo{font-size:13.5px;line-height:1.5;color:var(--dark-2);margin-bottom:4px;}
+  .revisao-ia-titulo .chip-ia{margin-left:0;margin-right:6px;}
+  .revisao-ia-lista{list-style:none;margin:12px 0 0;padding:0;}
+  .revisao-ia-lista li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 0;border-top:1px dashed #BFDCEE;font-size:13.5px;}
+  .revisao-ia-lista select{padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;font:inherit;font-size:13px;max-width:100%;}
+  .revisao-ia-vazio{font-size:13px;color:var(--text-muted);margin-top:8px;}
+  @media (max-width:640px){
+    .revisao-ia-foto{width:64px;height:64px;}
+    .revisao-ia-lista select{font-size:16px;width:100%;}
+  }

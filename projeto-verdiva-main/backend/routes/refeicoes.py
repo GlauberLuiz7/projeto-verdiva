@@ -2,23 +2,42 @@
 
 Cada refeição guarda os alimentos (gramas ou medida caseira) e um resumo nutricional calculado
 pela base de alimentos (origem BANCO_ALIMENTOS). O dia entra em historico_alimentar.
+Registro por foto (RF09/RN05): /cliente/refeicoes/analisar-foto pede ao Gemini os alimentos e as
+gramas, liga cada um à base e devolve para o cliente revisar; ao salvar com "analise_ia", a refeição
+fica com origem INTELIGENCIA_ARTIFICIAL e a análise é registrada (ver services/ia_foto.py).
 As respostas trazem o total do dia, o planejado no plano ativo e os últimos 7 dias.
 """
 
+import base64
+import binascii
+import re
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, g, jsonify, request
 
 from extensions import db
-from models import Cliente, HistoricoAlimentar, ItemRefeicao, PlanoAlimentar, Refeicao, ResumoNutricionalRefeicao
+from models import (
+    AlimentoIdentificado,
+    AnaliseFotoRefeicao,
+    Cliente,
+    HistoricoAlimentar,
+    ItemRefeicao,
+    PlanoAlimentar,
+    Refeicao,
+    ResumoNutricionalRefeicao,
+)
+from routes.alimentos import alimentos_visiveis
 from routes.autenticacao import _texto
 from routes.comum import erro, json_body, tratar_banco
 from routes.planos import _texto_opcional, detalhar_itens, plano_dict, validar_itens
 from security import papel_requerido
-from services import nutricao
+from services import ia_foto, nutricao
 
 refeicoes_bp = Blueprint("refeicoes", __name__)
 DIAS_RESUMO = 7
+LIMITE_FOTO_IA_BYTES = 3 * 1024 * 1024  # o navegador reduz a foto antes; a Vercel aceita até ~4,5 MB
+_FOTO_IA_RE = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$")
+_ASSINATURAS = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG",), "image/webp": (b"RIFF",)}
 
 
 def _campos_item_refeicao(item):
@@ -101,6 +120,8 @@ def diario(id_cliente, dia):
             observacoes=refeicao.observacoes,
             itens=itens_da_refeicao,
             total=_resumo_dict(resumos.get(refeicao.id_refeicao)),
+            # INTELIGENCIA_ARTIFICIAL = registrada a partir de foto (estimativa revisada pelo cliente).
+            origem=resumos[refeicao.id_refeicao].origem_calculo if refeicao.id_refeicao in resumos else "BANCO_ALIMENTOS",
         ))
 
     plano = PlanoAlimentar.query.filter_by(id_cliente=id_cliente, status_plano="ATIVO").first()
@@ -136,6 +157,8 @@ def registrar_refeicao():
         momento = _data_hora(data)
         observacoes = _texto_opcional(data, "observacoes", 2000)
         itens = validar_itens(data.get("itens"), _campos_item_refeicao)
+        token_ia = data.get("analise_ia")
+        analise = ia_foto.ler_analise(token_ia, g.usuario_id) if token_ia else None
     except ValueError as exc:
         return erro(str(exc), 400)
 
@@ -145,7 +168,10 @@ def registrar_refeicao():
     registros = [ItemRefeicao(id_refeicao=refeicao.id_refeicao, **item) for item in itens]
     db.session.add_all(registros)
     total = nutricao.somar(i["nutrientes"] for i in detalhar_itens(registros))
-    db.session.add(ResumoNutricionalRefeicao(id_refeicao=refeicao.id_refeicao, origem_calculo="BANCO_ALIMENTOS", **total))
+    origem = "INTELIGENCIA_ARTIFICIAL" if analise else "BANCO_ALIMENTOS"
+    db.session.add(ResumoNutricionalRefeicao(id_refeicao=refeicao.id_refeicao, origem_calculo=origem, **total))
+    if analise:
+        _registrar_analise(refeicao.id_refeicao, analise, {i["id_alimento"] for i in itens})
     if not HistoricoAlimentar.query.filter_by(id_cliente=g.usuario_id, data_referencia=momento.date()).first():
         db.session.add(HistoricoAlimentar(id_cliente=g.usuario_id, data_referencia=momento.date()))
     db.session.commit()
@@ -190,3 +216,85 @@ def diario_para_profissional(id_cliente):
     except ValueError as exc:
         return erro(str(exc), 400)
     return jsonify(diario(id_cliente, dia)), 200
+
+
+
+# ---------------------------------------------------------------- registro por foto (IA)
+
+def _foto_da_requisicao(data):
+    """Foto como data URL (JPEG, PNG ou WebP), já reduzida pelo navegador. Devolve (bytes, tipo)."""
+    texto = data.get("imagem")
+    achado = _FOTO_IA_RE.fullmatch(texto) if isinstance(texto, str) else None
+    if not achado:
+        raise ValueError("Envie a foto da refeição (JPG, PNG ou WebP).")
+    tipo, conteudo = achado.groups()
+    if len(conteudo) > LIMITE_FOTO_IA_BYTES * 4 // 3 + 4:
+        raise ValueError("A foto é grande demais.")
+    try:
+        imagem = base64.b64decode(conteudo, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("Foto inválida.") from exc
+    if not imagem.startswith(_ASSINATURAS[tipo]) or len(imagem) > LIMITE_FOTO_IA_BYTES:
+        raise ValueError("Foto inválida ou grande demais.")
+    return imagem, tipo
+
+
+def _registrar_analise(id_refeicao, analise, ids_confirmados):
+    """Guarda o que a IA viu e o que o cliente confirmou (RN05). A foto em si não é guardada."""
+    itens = analise.get("itens") or []
+    confiancas = [i["confianca"] for i in itens if isinstance(i.get("confianca"), (int, float))]
+    registro = AnaliseFotoRefeicao(
+        id_refeicao=id_refeicao,
+        caminho_imagem="(foto não armazenada)",
+        status_analise="CONCLUIDA",
+        resultado_analise=dict(modelo=analise.get("modelo"), alimentos=itens),
+        confianca_analise=round(100 * sum(confiancas) / len(confiancas), 2) if confiancas else None,
+        data_conclusao=datetime.now(),
+    )
+    db.session.add(registro)
+    db.session.flush()
+    for item in itens:
+        if not item.get("id_alimento"):
+            continue  # a IA viu, mas não houve alimento correspondente na base
+        db.session.add(AlimentoIdentificado(
+            id_analise=registro.id_analise,
+            id_alimento=item["id_alimento"],
+            quantidade_estimada=item.get("quantidade_g"),
+            unidade_medida="g",
+            confianca_identificacao=round(100 * item["confianca"], 2) if isinstance(item.get("confianca"), (int, float)) else None,
+            status_confirmacao="CONFIRMADO" if item["id_alimento"] in ids_confirmados else "REJEITADO",
+        ))
+
+
+@refeicoes_bp.post("/cliente/refeicoes/analisar-foto")
+@papel_requerido("cliente")
+@tratar_banco
+def analisar_foto():
+    """Analisa a foto com a IA e devolve os alimentos para o cliente REVISAR (nada é salvo aqui)."""
+    if not ia_foto.ia_configurada():
+        return erro("A análise por foto ainda não está configurada no servidor.", 503)
+    try:
+        imagem, tipo = _foto_da_requisicao(json_body())
+    except ValueError as exc:
+        return erro(str(exc), 400)
+    try:
+        achados = ia_foto.chamar_gemini(imagem, tipo)
+    except ia_foto.IAIndisponivel as exc:
+        return erro(str(exc), 503)
+
+    base = alimentos_visiveis()
+    itens = []
+    for achado in achados:
+        sugestoes = ia_foto.sugerir_alimentos(achado["nome"], base)
+        itens.append(dict(
+            nome_ia=achado["nome"],
+            quantidade_g=achado["quantidade_g"],
+            confianca=achado["confianca"],
+            sugestoes=sugestoes,
+            id_alimento=sugestoes[0]["id"] if sugestoes else None,
+        ))
+    return jsonify(
+        itens=itens,
+        analise=ia_foto.assinar_analise(g.usuario_id, itens),
+        aviso="Estimativa feita por inteligência artificial: confira os alimentos e as quantidades antes de salvar.",
+    ), 200

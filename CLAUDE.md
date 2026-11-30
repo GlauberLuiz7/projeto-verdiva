@@ -26,8 +26,8 @@ Fonte: conversas com o Glauber (out–nov/2026), histórico do git e o código.
     clientes: anamnese, avaliação corporal, calculadoras, base de alimentos, plano alimentar, meta de água
     e diário de refeições.
   - **Cliente**: vê o plano, registra refeições, acompanha a evolução e escolhe o nutricionista pelo CRN.
-- **Objetivo:** centralizar o atendimento nutricional. O diferencial planejado é uma **IA que analisa foto da
-  refeição** e estima os nutrientes (ainda não feita; ver Pendências).
+- **Objetivo:** centralizar o atendimento nutricional. O diferencial é a **IA que analisa a foto da refeição**
+  (Gemini, do Google) e estima os alimentos e as gramas; os nutrientes vêm da TACO.
 - Baseado no "Levantamento de Requisitos da Plataforma de Nutrição" (RF01–RF11, RNF01–05, RN01–05).
   Na conferência de 10/11/2026: ~72% no total; RF 85%, RNF 92%, RN 26%.
 
@@ -54,7 +54,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
    │  ├─ routes/                  blueprints: autenticacao, recuperacao_senha, conta, cliente_conta,
    │  │                           profissional, vinculo, nutricionistas, alimentos, planos, refeicoes
    │  │                           comum.py = helpers e serializers compartilhados (evita import entre blueprints)
-   │  ├─ services/                codigos (hash de código), email_service, nutricao (cálculo de nutrientes)
+   │  ├─ services/                codigos (hash de código), email_service, nutricao (cálculo de nutrientes),
+   │  │                           ia_foto (Gemini + ligação com a TACO + assinatura do resultado)
    │  ├─ scripts/                 importar_taco.py, verificar_banco.py, verificar_api.py
    │  ├─ sql/                     verdiva.sql (schema completo) + migrações 00X_*.sql
    │  ├─ dados/taco/              CSVs da TACO 4ª ed. (NEPA/UNICAMP)
@@ -68,6 +69,7 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
          ├─ GraficoEvolucao.jsx   gráfico SVG de evolução corporal
          ├─ MetaAgua.jsx          meta de água (cliente e editor do profissional)
          ├─ EditorFoto.jsx        recorte da foto de perfil
+         ├─ FotoRefeicao.jsx      "Registrar por foto" (reduz a foto, chama a IA) e o quadro de revisão
          └─ pages/                Auth, Client, Professional, Conta, Planos, Diario, Alimentos, Legal
 ```
 
@@ -86,7 +88,9 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 - **Variáveis de ambiente** (só nomes; valores ficam no `.env`, nunca no git):
   - Backend: `FLASK_SECRET_KEY`, `JWT_SECRET_KEY`, `JWT_ACCESS_TOKEN_MINUTES`, `FLASK_DEBUG`, `DB_HOST`,
     `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_SSL`, `DB_SSL_CA`, `MAIL_SERVER`, `MAIL_PORT`,
-    `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_DEFAULT_SENDER`.
+    `MAIL_USE_TLS`, `MAIL_USE_SSL`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_DEFAULT_SENDER`,
+    `GEMINI_API_KEY` (chave do Google AI Studio), `GEMINI_MODEL` (padrão `gemini-3.8-flash,gemini-3.5-flash,gemini-3.7-flash,gemini-3.5-flash-lite`; lista
+    "principal,reserva": se o principal der 503/500/504 duas vezes, 404 ou demorar mais de 20 s, usa o próximo; prazo total de 45 s).
   - Frontend: `VITE_API_BASE_URL` (padrão `/api`); no `vite.config.js`, `VERDIVA_API_URL`.
   - Arquivos locais (no `.gitignore`): `backend/.env` (banco local), `backend/.env.nuvem` e
     `backend/.env.vercel` (banco da nuvem, o mesmo configurado na Vercel).
@@ -208,6 +212,27 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     TACO lê `alimento`; se uma coluna nova faltasse no banco, a busca quebraria para todos.
   - O formulário e o detalhe abrem **acima** da lista. Antes abriam no fim da página e o botão parecia não
     funcionar.
+- **Registro de refeição por foto com IA (Gemini)** — RF09, RF10 por foto, RN05:
+  - O botão "Registrar por foto" (câmera no celular) reduz a foto no navegador (até 1280 px, JPEG) e chama
+    `POST /cliente/refeicoes/analisar-foto`. O Gemini devolve só **nomes e gramas estimadas** (JSON com
+    esquema fixo); **os nutrientes vêm da TACO**, pela nossa base. Por quê: números confiáveis e fáceis de
+    defender; a IA só reconhece.
+  - Cada nome é ligado à TACO (ou aos alimentos próprios do nutricionista) pela **raiz** das palavras
+    ("bovino" = "bovina"), com sinônimos ("bife" → "carne"); vísceras só vêm primeiro se a IA as citar. Exige **pelo menos
+    metade das palavras**; senão aparece "não encontrado", porque é melhor isso do que um alimento errado.
+  - O cliente **revisa antes de salvar**: troca por outra opção da tabela, ajusta gramas e remove itens. A
+    análise nada salva; a refeição só é gravada quando ele confirma.
+  - O resultado volta assinado (`itsdangerous`, validade de 1 h, preso ao cliente), então não dá para
+    forjar uma "análise da IA".
+  - Ao salvar: `origem_calculo = INTELIGENCIA_ARTIFICIAL`, uma linha em `analise_foto_refeicao` (JSON da
+    IA e confiança média) e linhas em `alimento_identificado` com CONFIRMADO ou REJEITADO. O selo
+    "Estimativa por IA (foto)" aparece no diário do cliente e do nutricionista.
+  - **A foto não é guardada** (LGPD). A Política de Privacidade (versão `2026-11-v2`) explica o envio ao
+    Google.
+  - Sem `GEMINI_API_KEY`, a análise responde 503 com mensagem clara e o resto do site segue normal.
+    Chamada por REST (urllib), sem biblioteca nova. Tempo-limite de 20 s por modelo e 45 s no total.
+  - **Modelos:** o `gemini-2.5-flash` não está mais disponível para chaves novas (404); o padrão passou a
+    `gemini-3.8-flash`, que às vezes responde 503 ("high demand"). Por isso há tentativa de novo e modelo reserva.
 - **Logout:** confirma ("Deseja sair?") e apaga o token no navegador. O JWT segue válido até expirar.
 
 ## Convenções
@@ -242,9 +267,12 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 
 ## Pendências e ideias futuras
 
-- **IA de análise de foto da refeição** (RF09, RF10 por foto, RN05 com revisão do profissional). É o principal
-  diferencial; o código já comporta essa adição. Tabelas `analise_foto_refeicao` e `alimento_identificado`
-  já existem no schema.
+- **IA de foto — próximos passos:**
+  - Testada com foto real em 30/11 (5 alimentos, 90–95% de confiança). Falta `GEMINI_API_KEY` na Vercel + Redeploy.
+  - Hoje o profissional **vê** o selo, mas ainda não **edita** a refeição do cliente.
+  - Não há limite de análises por cliente (custo/cota do Gemini).
+- **E-mail (código de recuperação e de vínculo):** em 30/11 a senha de app nos `.env` locais ainda era
+  recusada pelo Gmail (535). Conferir se a da Vercel funciona.
 - **Antes da IA, o Glauber quer** importar mais tabelas (IBGE, outras), outras formas de cálculo e
   **aminoácidos** (`dados/taco/amino-acids.csv` ainda não usado), removendo repetidos.
 - **Requisitos que faltam:**
@@ -296,3 +324,6 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   `alimento_preparo`, migração 004) e tabela nutricional; formulário e detalhe abrem acima da lista.
   O commit `7abbe50`, feito em outra máquina, nunca chegou ao GitHub; esta versão o substitui.
 - 2026-11-16 · (este commit) · Migração 004 aplicada em produção (verificar_banco: TUDO CERTO, 30 tabelas).
+- 2026-11-30 · (este commit) · IA de foto da refeição com Gemini: análise que só reconhece alimentos e gramas,
+  ligação com a TACO, revisão pelo cliente, registro em `analise_foto_refeicao`/`alimento_identificado` e
+  selo no diário. Política de Privacidade 2026-11-v2. Sem migração (as tabelas já existiam).

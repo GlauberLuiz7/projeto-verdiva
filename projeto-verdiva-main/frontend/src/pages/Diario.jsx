@@ -4,6 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { obterMeuPlano, registrarRefeicao } from '../api.js';
+import { BotaoFotoRefeicao, RevisaoFotoIA } from '../FotoRefeicao.jsx';
 import { calcularItem, formatar, itemDeAlimento, itemDeRegistro, itemParaApi, LinhaItem, MacroResumo, SeletorAlimento, somar } from '../alimentos.jsx';
 import { EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { useCarregar } from '../hooks.js';
@@ -89,7 +90,10 @@ export function DiarioView({ carregar, onApagar, foco, vazio }) {
       {diario && diario.refeicoes.map((refeicao) => (
         <section className="panel" style={{ marginTop: 16 }} key={refeicao.id}>
           <div className="panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
-            <h3><span style={{ color: 'var(--text-muted)', marginRight: 8 }}>{refeicao.data_hora.slice(11, 16)}</span>{refeicao.nome_refeicao}</h3>
+            <h3>
+              <span style={{ color: 'var(--text-muted)', marginRight: 8 }}>{refeicao.data_hora.slice(11, 16)}</span>{refeicao.nome_refeicao}
+              {refeicao.origem === 'INTELIGENCIA_ARTIFICIAL' && <span className="chip chip-ia" title="Registrada a partir de foto: valores estimados por IA e revisados pelo cliente">Estimativa por IA (foto)</span>}
+            </h3>
             <span className="date"><MacroResumo valores={refeicao.total} /></span>
           </div>
           <ul style={{ paddingLeft: 18, fontSize: 14, lineHeight: 1.8 }}>
@@ -147,6 +151,8 @@ export function NovaRefeicao({ onRegistrada }) {
   const [doPlano, setDoPlano] = useState(null); // nome da refeição do plano que preencheu os itens
   const [incluiuOutros, setIncluiuOutros] = useState(false); // cliente adicionou alimentos por conta própria
   const [carregandoPlano, setCarregandoPlano] = useState(false);
+  const [analise, setAnalise] = useState(null); // resultado da IA (foto) em revisão: { itens, analise, aviso }
+  const [previa, setPrevia] = useState(null);
   const ultimaCarga = useRef(0);
   // Sem plano ativo (ou se a busca falhar) o formulário segue manual, como antes.
   const { dados: plano } = useCarregar(() => obterMeuPlano().catch(() => null));
@@ -181,6 +187,39 @@ export function NovaRefeicao({ onRegistrada }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plano]);
 
+  /** Resultado da IA: os alimentos encontrados entram na lista para o cliente revisar. */
+  async function receberAnalise(resultado, foto) {
+    if (itens.length > 0 && !window.confirm('Substituir os alimentos da lista pelos que a IA encontrou na foto?')) return;
+    const comAlimento = resultado.itens.map((item, indice) => ({ ...item, indice })).filter((i) => i.id_alimento);
+    const novos = await Promise.all(comAlimento.map((i) => itemDeRegistro(
+      { id_alimento: i.id_alimento, quantidade: i.quantidade_g, unidade_medida: 'g', id_medida_caseira: null },
+      { orientacao: '', indiceIA: i.indice },
+    )));
+    setItens(novos);
+    setAnalise(resultado);
+    setPrevia(foto);
+    setDoPlano(null);
+    setIncluiuOutros(false);
+    setSalvou(false);
+  }
+
+  /** Troca o alimento sugerido pela IA por outra opção da tabela, mantendo a quantidade. */
+  async function trocarSugestao(indiceIA, idAlimento) {
+    const atual = itens.find((i) => i.indiceIA === indiceIA);
+    const novo = await itemDeRegistro(
+      { id_alimento: idAlimento, quantidade: atual ? atual.quantidade : analise.itens[indiceIA].quantidade_g, unidade_medida: 'g', id_medida_caseira: null },
+      { orientacao: atual?.orientacao || '', indiceIA },
+    );
+    setAnalise((a) => ({ ...a, itens: a.itens.map((item, i) => (i === indiceIA ? { ...item, id_alimento: idAlimento } : item)) }));
+    setItens((lista) => (atual ? lista.map((i) => (i.chave === atual.chave ? novo : i)) : [...lista, novo]));
+  }
+
+  function descartarAnalise() {
+    setItens((lista) => lista.filter((i) => i.indiceIA == null));
+    setAnalise(null);
+    setPrevia(null);
+  }
+
   async function adicionar(alimento) {
     setSalvou(false);
     const item = await itemDeAlimento(alimento, { observacoes: '' });
@@ -200,8 +239,11 @@ export function NovaRefeicao({ onRegistrada }) {
         data_hora: momento,
         observacoes: observacoes || null,
         itens: itens.map((i) => itemParaApi(i, { observacoes: i.orientacao || null })),
+        ...(analise ? { analise_ia: analise.analise } : {}),
       });
       setItens([]);
+      setAnalise(null);
+      setPrevia(null);
       setObservacoes('');
       setNome('');
       setNomeLivre(false);
@@ -222,6 +264,8 @@ export function NovaRefeicao({ onRegistrada }) {
   return (
     <form className="panel" style={{ marginTop: 20 }} onSubmit={enviar}>
       <div className="panel-head"><h3>Nova refeição</h3>{itens.length > 0 && <span className="date"><MacroResumo valores={total} /></span>}</div>
+      <BotaoFotoRefeicao onAnalisada={receberAnalise} desativado={salvando} />
+      {analise && <RevisaoFotoIA analise={analise} previa={previa} onTrocar={trocarSugestao} onDescartar={descartarAnalise} />}
       <div className="form-grid">
         <div className="field">
           <label htmlFor="refeicao-nome">Refeição</label>

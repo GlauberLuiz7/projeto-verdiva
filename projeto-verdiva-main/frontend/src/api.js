@@ -294,6 +294,11 @@ export function obterMeuDiario(data) {
   return request(`/cliente/refeicoes${data ? `?data=${data}` : ''}`, { authenticated: true });
 }
 
+/** Envia a foto (data URL já reduzida) para a IA. Devolve { itens, analise, aviso }; nada é salvo. */
+export function analisarFotoRefeicao(imagem) {
+  return request('/cliente/refeicoes/analisar-foto', { method: 'POST', body: { imagem }, authenticated: true });
+}
+
 export function registrarRefeicao(dados) {
   return request('/cliente/refeicoes', { method: 'POST', body: dados, authenticated: true });
 }

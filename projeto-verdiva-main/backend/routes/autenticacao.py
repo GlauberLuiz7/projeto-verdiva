@@ -16,7 +16,7 @@ from validators import cpf_valido, validar_perfil_profissional
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 # Versão do texto de consentimento aceito no cadastro. Mude ao alterar a política de privacidade.
-VERSAO_TERMOS = "2026-11-v1"  # igual a VERSAO_TERMOS em frontend/src/pages/Legal.jsx
+VERSAO_TERMOS = "2026-11-v2"  # igual a VERSAO_TERMOS em frontend/src/pages/Legal.jsx
 
 
 def _erro(mensagem, status):

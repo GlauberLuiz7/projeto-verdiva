@@ -69,3 +69,8 @@ class Config:
     MAIL_PASSWORD = os.getenv("MAIL_PASSWORD", "")
     MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", "")
     DEBUG = _bool_from_env("FLASK_DEBUG", False)
+
+    # IA de análise de foto da refeição (Gemini, Google AI Studio). Sem a chave, a análise responde 503.
+    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+    # Lista separada por vírgula: o 1º é o principal; os outros entram se ele estiver sobrecarregado.
+    GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash,gemini-3.5-flash,gemini-3.7-flash,gemini-3.5-flash-lite")

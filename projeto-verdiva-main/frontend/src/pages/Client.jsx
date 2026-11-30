@@ -231,7 +231,6 @@ export function ClientMeals({ current }) {
         Registre o que comeu, em gramas ou em medidas caseiras. Os valores vêm da tabela TACO e o seu profissional acompanha.
       </p>
       <NovaRefeicao onRegistrada={(data) => setFoco((atual) => ({ data, n: (atual?.n ?? 0) + 1 }))} />
-      <p className="notice">O registro por foto, com estimativa feita por inteligência artificial, chega numa próxima etapa.</p>
       <DiarioView
         carregar={obterMeuDiario}
         onApagar={apagarRefeicao}

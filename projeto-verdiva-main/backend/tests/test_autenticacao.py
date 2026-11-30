@@ -1254,3 +1254,255 @@ def test_sem_tabela_de_preparo_a_busca_e_o_cadastro_simples_continuam(taco):
     novo = taco.post("/alimentos", headers=headers, json={"nome": "Suco verde", "categoria": "Bebidas", "nutrientes": {"Energia": 30}})
     assert novo.status_code == 201
     assert taco.get(f"/alimentos/{novo.json['id']}", headers=headers).json["modo_preparo"] is None
+
+
+
+# ---------------------------------------------------------------- IA: registro de refeição por foto (Gemini simulado)
+FOTO_JPEG = "data:image/jpeg;base64," + __import__("base64").b64encode(bytes([0xFF, 0xD8, 0xFF, 0xE0]) + b"0" * 500).decode()
+
+
+def _ia_ligada(client, monkeypatch, achados):
+    import services.ia_foto as ia_foto
+
+    client.application.config["GEMINI_API_KEY"] = "chave-de-teste"
+    monkeypatch.setattr(ia_foto, "chamar_gemini", lambda imagem, tipo: achados)
+
+
+def test_analise_de_foto_sugere_alimentos_da_taco_sem_salvar(taco, monkeypatch):
+    from models import Refeicao
+
+    _, headers = criar_cliente_logado(taco)
+    url = "/cliente/refeicoes/analisar-foto"
+    # Sem chave configurada: 503 com mensagem clara.
+    assert taco.post(url, headers=headers, json={"imagem": FOTO_JPEG}).status_code == 503
+
+    _ia_ligada(taco, monkeypatch, [
+        {"nome": "arroz branco cozido", "quantidade_g": 150, "confianca": 0.92},
+        {"nome": "feijão carioca cozido", "quantidade_g": 100, "confianca": 0.88},
+        {"nome": "comida alienígena", "quantidade_g": 50, "confianca": 0.2},
+        {"nome": "molho especial da casa", "quantidade_g": 20, "confianca": 0.3},
+    ])
+    r = taco.post(url, headers=headers, json={"imagem": FOTO_JPEG})
+    assert r.status_code == 200, r.json
+    arroz, feijao, desconhecido, molho = r.json["itens"]
+    assert molho["id_alimento"] is None  # só 1 de 3 palavras bate ("molho"): não vira um alimento errado
+    assert arroz["sugestoes"][0]["nome"] == "Arroz, tipo 1, cozido" and arroz["id_alimento"] == arroz["sugestoes"][0]["id"]
+    assert feijao["sugestoes"][0]["nome"] == "Feijão, carioca, cozido" and feijao["quantidade_g"] == 100
+    assert desconhecido["id_alimento"] is None and desconhecido["sugestoes"] == []
+    assert r.json["analise"] and "inteligência artificial" in r.json["aviso"]
+    assert Refeicao.query.count() == 0  # a análise não salva nada
+
+    # Foto inválida, papel errado e sem login.
+    for invalida in ("data:image/gif;base64,R0lGOD", "data:image/jpeg;base64," + __import__("base64").b64encode(b"<html>").decode(), "", None):
+        assert taco.post(url, headers=headers, json={"imagem": invalida}).status_code == 400
+    _, headers_nutri = criar_nutricionista_logado(taco)
+    assert taco.post(url, headers=headers_nutri, json={"imagem": FOTO_JPEG}).status_code == 403
+    assert taco.post(url, json={"imagem": FOTO_JPEG}).status_code == 401
+
+
+def test_refeicao_salva_a_partir_da_foto_registra_a_analise(taco, monkeypatch):
+    from models import AlimentoIdentificado, AnaliseFotoRefeicao, ResumoNutricionalRefeicao
+
+    id_nutri, headers_nutri = criar_nutricionista_logado(taco)
+    id_cliente, headers = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    _ia_ligada(taco, monkeypatch, [
+        {"nome": "arroz branco cozido", "quantidade_g": 150, "confianca": 0.9},
+        {"nome": "feijão carioca cozido", "quantidade_g": 100, "confianca": 0.7},
+    ])
+    analise = taco.post("/cliente/refeicoes/analisar-foto", headers=headers, json={"imagem": FOTO_JPEG}).json
+    arroz, feijao = analise["itens"]
+
+    # O cliente revisa: mantém o arroz com 120 g e tira o feijão.
+    corpo = {"nome_refeicao": "Almoço", "analise_ia": analise["analise"],
+             "itens": [{"id_alimento": arroz["id_alimento"], "quantidade": 120, "unidade_medida": "g"}]}
+    r = taco.post("/cliente/refeicoes", headers=headers, json=corpo)
+    assert r.status_code == 201, r.json
+    [refeicao] = r.json["refeicoes"]
+    assert refeicao["origem"] == "INTELIGENCIA_ARTIFICIAL" and len(refeicao["itens"]) == 1
+    assert ResumoNutricionalRefeicao.query.one().origem_calculo == "INTELIGENCIA_ARTIFICIAL"
+
+    registro = AnaliseFotoRefeicao.query.one()
+    assert registro.status_analise == "CONCLUIDA" and float(registro.confianca_analise) == 80.0
+    assert registro.caminho_imagem == "(foto não armazenada)" and len(registro.resultado_analise["alimentos"]) == 2
+    status = {i.id_alimento: i.status_confirmacao for i in AlimentoIdentificado.query.all()}
+    assert status == {arroz["id_alimento"]: "CONFIRMADO", feijao["id_alimento"]: "REJEITADO"}
+
+    # O nutricionista vê a refeição marcada como estimativa por IA.
+    visto = taco.get(f"/profissional/clientes/{id_cliente}/refeicoes", headers=headers_nutri).json
+    assert visto["refeicoes"][0]["origem"] == "INTELIGENCIA_ARTIFICIAL"
+
+    # Registro manual continua como antes.
+    manual = taco.post("/cliente/refeicoes", headers=headers, json={"nome_refeicao": "Lanche", "itens": [
+        {"id_alimento": arroz["id_alimento"], "quantidade": 50, "unidade_medida": "g"}]}).json
+    assert [x["origem"] for x in manual["refeicoes"]] == ["INTELIGENCIA_ARTIFICIAL", "BANCO_ALIMENTOS"]
+
+
+def test_analise_da_foto_nao_pode_ser_falsificada_nem_reaproveitada_por_outro(taco, monkeypatch):
+    _, headers = criar_cliente_logado(taco)
+    _, headers_outro = criar_cliente_logado(taco, cpf=CPF_CARLA, email="carla@example.com")
+    _ia_ligada(taco, monkeypatch, [{"nome": "arroz branco cozido", "quantidade_g": 150, "confianca": 0.9}])
+    analise = taco.post("/cliente/refeicoes/analisar-foto", headers=headers, json={"imagem": FOTO_JPEG}).json
+    item = {"id_alimento": analise["itens"][0]["id_alimento"], "quantidade": 100, "unidade_medida": "g"}
+    for token, h in ((analise["analise"] + "x", headers), ("qualquer.coisa.aqui", headers), (analise["analise"], headers_outro)):
+        r = taco.post("/cliente/refeicoes", headers=h, json={"nome_refeicao": "Almoço", "analise_ia": token, "itens": [item]})
+        assert r.status_code == 400 and "nálise" in r.json["erro"]
+
+
+def test_resposta_do_gemini_e_validada_e_erros_viram_mensagem(client, monkeypatch):
+    import io
+    import json as js
+    import urllib.error
+
+    import services.ia_foto as ia_foto
+
+    client.application.config["GEMINI_API_KEY"] = "chave-de-teste"
+
+    def resposta(texto):
+        class R(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        return R(js.dumps({"candidates": [{"content": {"parts": [{"text": texto}]}}]}).encode())
+
+    enviado = {}
+
+    def urlopen_ok(pedido, timeout):
+        enviado["url"], enviado["corpo"] = pedido.full_url, js.loads(pedido.data)
+        enviado["chave"] = pedido.get_header("X-goog-api-key")
+        return resposta(js.dumps({"alimentos": [
+            {"nome": " arroz ", "quantidade_g": 99999, "confianca": 1.7},
+            {"nome": "", "quantidade_g": 10, "confianca": 0.5},
+            {"nome": "feijão", "quantidade_g": "abc", "confianca": 0.5},
+        ]}))
+
+    monkeypatch.setattr(ia_foto.urllib.request, "urlopen", urlopen_ok)
+    with client.application.app_context():
+        achados = ia_foto.chamar_gemini(b"\xff\xd8\xff", "image/jpeg")
+    assert achados == [{"nome": "arroz", "quantidade_g": 2000, "confianca": 1.0}]
+    assert "gemini" in enviado["url"] and enviado["chave"] == "chave-de-teste"
+    assert enviado["corpo"]["generationConfig"]["responseMimeType"] == "application/json"
+    assert enviado["corpo"]["contents"][0]["parts"][1]["inline_data"]["mime_type"] == "image/jpeg"
+
+    def urlopen_429(pedido, timeout):
+        raise urllib.error.HTTPError(pedido.full_url, 429, "quota", {}, io.BytesIO(b"{}"))
+
+    def urlopen_sem_resposta(pedido, timeout):
+        raise urllib.error.URLError("timeout")
+
+    def urlopen_bloqueado(pedido, timeout):
+        class R(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+        return R(js.dumps({"promptFeedback": {"blockReason": "SAFETY"}}).encode())
+
+    for falso, trecho in ((urlopen_429, "Muitas análises"), (urlopen_sem_resposta, "demorou"), (urlopen_bloqueado, "outra")):
+        monkeypatch.setattr(ia_foto.urllib.request, "urlopen", falso)
+        with client.application.app_context():
+            try:
+                ia_foto.chamar_gemini(b"\xff\xd8\xff", "image/jpeg")
+                assert False, "deveria falhar"
+            except ia_foto.IAIndisponivel as exc:
+                assert trecho in str(exc)
+
+
+
+def test_gemini_sobrecarregado_usa_o_modelo_reserva(client, monkeypatch):
+    import io
+    import json as js
+    import urllib.error
+
+    import services.ia_foto as ia_foto
+
+    monkeypatch.setattr(ia_foto.time, "sleep", lambda _s: None)
+    client.application.config.update(GEMINI_API_KEY="chave-de-teste", GEMINI_MODEL="modelo-principal, modelo-reserva")
+    chamados = []
+
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(pedido, timeout):
+        modelo = pedido.full_url.split("/models/")[1].split(":")[0]
+        chamados.append(modelo)
+        if modelo == "modelo-principal":
+            corpo = js.dumps({"error": {"status": "UNAVAILABLE", "message": "high demand"}}).encode()
+            raise urllib.error.HTTPError(pedido.full_url, 503, "busy", {}, io.BytesIO(corpo))
+        texto = js.dumps({"alimentos": [{"nome": "arroz", "quantidade_g": 100, "confianca": 0.9}]})
+        return R(js.dumps({"candidates": [{"content": {"parts": [{"text": texto}]}}]}).encode())
+
+    monkeypatch.setattr(ia_foto.urllib.request, "urlopen", urlopen)
+    with client.application.app_context():
+        assert ia_foto.modelos_configurados(client.application.config) == ["modelo-principal", "modelo-reserva"]
+        achados = ia_foto.chamar_gemini(b"\xff\xd8\xff", "image/jpeg")
+    assert achados[0]["nome"] == "arroz"
+    assert chamados == ["modelo-principal", "modelo-principal", "modelo-reserva"]  # 2 tentativas, depois a reserva
+
+    # Sem reserva, a sobrecarga vira mensagem clara com o detalhe do Google.
+    client.application.config["GEMINI_MODEL"] = "modelo-principal"
+    with client.application.app_context():
+        try:
+            ia_foto.chamar_gemini(b"\xff\xd8\xff", "image/jpeg")
+            assert False, "deveria falhar"
+        except ia_foto.IAIndisponivel as exc:
+            assert "sobrecarregado" in str(exc) and exc.detalhe[0] == 503 and "UNAVAILABLE" in exc.detalhe[1]
+
+
+
+def test_gemini_demorando_usa_o_modelo_reserva(client, monkeypatch):
+    import io
+    import json as js
+    import urllib.error
+
+    import services.ia_foto as ia_foto
+
+    client.application.config.update(GEMINI_API_KEY="chave-de-teste", GEMINI_MODEL="lento,rapido")
+    chamados = []
+
+    class R(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(pedido, timeout):
+        modelo = pedido.full_url.split("/models/")[1].split(":")[0]
+        chamados.append((modelo, timeout <= ia_foto.TEMPO_LIMITE_S))
+        if modelo == "lento":
+            raise urllib.error.URLError("The read operation timed out")
+        texto = js.dumps({"alimentos": [{"nome": "feijão", "quantidade_g": 80, "confianca": 0.8}]})
+        return R(js.dumps({"candidates": [{"content": {"parts": [{"text": texto}]}}]}).encode())
+
+    monkeypatch.setattr(ia_foto.urllib.request, "urlopen", urlopen)
+    with client.application.app_context():
+        achados = ia_foto.chamar_gemini(b"\xff\xd8\xff", "image/jpeg")
+    assert achados[0]["nome"] == "feijão"
+    assert chamados == [("lento", True), ("rapido", True)]  # demorou: não insiste no lento, vai para a reserva
+
+
+
+def test_ligacao_da_ia_com_a_taco_nomes_do_dia_a_dia(taco):
+    """Casos vistos com foto real: "bife" não pode virar hambúrguer nem fígado."""
+    from models import Alimento
+    from services.ia_foto import sugerir_alimentos
+
+    with taco.application.app_context():
+        def primeiro(nome):
+            sugestoes = sugerir_alimentos(nome, Alimento.query)
+            return sugestoes[0]["nome"] if sugestoes else None
+
+        bife = primeiro("bife bovino grelhado")
+        assert bife.startswith("Carne, bovina") and "fígado" not in bife and "grelhad" in bife
+        assert "fígado" in primeiro("fígado bovino grelhado")
+        assert primeiro("arroz branco cozido") == "Arroz, tipo 1, cozido"
+        assert primeiro("peito de frango grelhado") == "Frango, peito, sem pele, grelhado"
+        assert primeiro("aipim frito") == "Mandioca, frita"
+        assert primeiro("molho especial da casa") is None

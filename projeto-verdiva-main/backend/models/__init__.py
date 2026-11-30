@@ -1,6 +1,7 @@
 """Modelos mapeados às tabelas já existentes no MySQL."""
 
 from models.alimento import Alimento, AlimentoNutriente, AlimentoPreparo, FonteAlimento, MedidaCaseira, Nutriente
+from models.analise_foto import AlimentoIdentificado, AnaliseFotoRefeicao
 from models.anamnese import CAMPOS_ANAMNESE, AnamneseNutricional
 from models.avaliacao import LIMITES_AVALIACAO, LIMITES_MEDIDA, AvaliacaoNutricional, MedidaCorporal
 from models.cliente import Cliente
@@ -16,8 +17,10 @@ from models.vinculo import CodigoVinculoCliente
 
 __all__ = [
     "Alimento",
+    "AlimentoIdentificado",
     "AlimentoNutriente",
     "AlimentoPreparo",
+    "AnaliseFotoRefeicao",
     "AnamneseNutricional",
     "AvaliacaoNutricional",
     "CAMPOS_ANAMNESE",

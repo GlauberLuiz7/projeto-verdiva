@@ -11,7 +11,7 @@ As respostas trazem o total do dia, o planejado no plano ativo e os últimos 7 d
 import base64
 import binascii
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from flask import Blueprint, g, jsonify, request
 
@@ -32,6 +32,7 @@ from routes.comum import erro, json_body, tratar_banco
 from routes.planos import _texto_opcional, detalhar_itens, plano_dict, validar_itens
 from security import papel_requerido
 from services import ia_foto, nutricao
+from validators import agora_brasilia, hoje_brasilia
 
 refeicoes_bp = Blueprint("refeicoes", __name__)
 DIAS_RESUMO = 7
@@ -47,23 +48,23 @@ def _campos_item_refeicao(item):
 def _data_hora(data):
     valor = data.get("data_hora")
     if valor in (None, ""):
-        return datetime.now().replace(second=0, microsecond=0)
+        return agora_brasilia().replace(second=0, microsecond=0)
     try:
         momento = datetime.fromisoformat(valor)
     except (TypeError, ValueError) as exc:
         raise ValueError("data_hora deve usar o formato AAAA-MM-DDTHH:MM.") from exc
     if momento.tzinfo is not None:
         momento = momento.replace(tzinfo=None)
-    if momento > datetime.now() + timedelta(hours=1):
+    if momento > agora_brasilia() + timedelta(hours=1):
         raise ValueError("Não é possível registrar uma refeição no futuro.")
-    if momento < datetime.now() - timedelta(days=365):
+    if momento < agora_brasilia() - timedelta(days=365):
         raise ValueError("A data da refeição é antiga demais.")
     return momento
 
 
 def _dia(texto):
     if not texto:
-        return date.today()
+        return hoje_brasilia()
     try:
         return date.fromisoformat(texto)
     except ValueError as exc:
@@ -255,7 +256,7 @@ def _registrar_analise(id_refeicao, analise, ids_confirmados):
         status_analise="CONCLUIDA",
         resultado_analise=dict(modelo=analise.get("modelo"), alimentos=itens),
         confianca_analise=round(100 * sum(confiancas) / len(confiancas), 2) if confiancas else None,
-        data_conclusao=datetime.now(),
+        data_conclusao=datetime.now(timezone.utc).replace(tzinfo=None),  # UTC, como NOW() do banco
     )
     db.session.add(registro)
     db.session.flush()

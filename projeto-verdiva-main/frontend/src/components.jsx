@@ -155,7 +155,8 @@ export function ErrorMessage({ children }) {
 
 export function formatarDataHora(iso) {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  // A API manda data/hora em UTC (+00:00); mostra no horário de Brasília, como formatarData.
+  return new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 }
 
 export function formatarData(iso) {

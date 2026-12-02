@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from extensions import db
 from models import Cliente, FotoPerfil, Nutricionista
 from routes.autenticacao import EMAIL_RE, MSG_CPF_EM_USO, _senha_confere, _texto, cpf_em_uso, registrar_cpf
-from validators import cpf_valido, normalizar_crn
+from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_em_anos, normalizar_crn
 from routes.comum import erro, foto_data_url, json_body, tratar_banco
 from security import papel_requerido
 
@@ -56,7 +56,7 @@ def _data_nascimento(data):
         nascimento = date.fromisoformat(texto)
     except ValueError as exc:
         raise ValueError("Data de nascimento deve usar o formato AAAA-MM-DD.") from exc
-    if nascimento > date.today() or nascimento.year < 1900:
+    if nascimento > hoje_brasilia() or nascimento.year < 1900:
         raise ValueError("Data de nascimento inválida.")
     return nascimento
 
@@ -91,6 +91,8 @@ def editar_conta():
             novos["telefone"] = _texto(data, "telefone", 14)
         if "data_nascimento" in data:
             novos["data_nascimento"] = _data_nascimento(data)
+            if g.tipo_usuario == "nutricionista" and idade_em_anos(novos["data_nascimento"]) < IDADE_MINIMA_CADASTRO:
+                raise ValueError("Profissionais precisam ter 18 anos ou mais.")
         if g.tipo_usuario == "cliente":
             if "sexo" in data:
                 novos["sexo"] = _texto(data, "sexo", 10)

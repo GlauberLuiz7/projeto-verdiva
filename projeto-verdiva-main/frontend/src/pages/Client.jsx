@@ -81,14 +81,14 @@ function NutricionistaPanel() {
       {!mostrarFormulario && (
         <div className="panel-head" style={{ marginBottom: 0 }}>
           <p>{atual.nome} <span style={{ color: 'var(--text-muted)' }}>· {atual.crn || 'Estudante de nutrição'}</span></p>
-          <button className="link-action" type="button" onClick={() => setEditando(true)}>Trocar</button>
+          <button className="link-action" type="button" onClick={() => setEditando(true)}>Trocar nutricionista</button>
         </div>
       )}
       {mostrarFormulario && (
         <>
           <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginBottom: 16 }}>
             {atual
-              ? 'Informe o CRN do novo nutricionista.'
+              ? `Hoje você é acompanhado(a) por ${atual.nome}. Busque o CRN do novo nutricionista e clique em "Vincular" para concluir a troca. Nada muda até você confirmar.`
               : 'Você ainda não tem um nutricionista vinculado. Peça o CRN ao seu profissional e informe aqui para que ele acompanhe você.'}
           </p>
           <ErrorMessage>{erro}</ErrorMessage>

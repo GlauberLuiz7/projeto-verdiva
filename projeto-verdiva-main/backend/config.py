@@ -72,10 +72,17 @@ class Config:
         f"@{DB_HOST}:{DB_PORT}/{quote_plus(DB_NAME)}?charset=utf8mb4"
     )
     # pre_ping/recycle: bancos na nuvem derrubam conexões ociosas entre uma requisição e outra.
-    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True, "pool_recycle": 280}
+    # time_zone UTC em toda conexão: NOW()/CURRENT_TIMESTAMP gravam sempre em UTC, seja no TiDB
+    # (que já é UTC) ou num MySQL local no horário de Brasília. A API devolve essas datas com
+    # +00:00 (iso_utc) e o navegador mostra no horário de Brasília.
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_pre_ping": True,
+        "pool_recycle": 280,
+        "connect_args": {"init_command": "SET time_zone = '+00:00'"},
+    }
     DB_SSL = _ssl_do_banco()
     if DB_SSL:
-        SQLALCHEMY_ENGINE_OPTIONS["connect_args"] = {"ssl": DB_SSL}
+        SQLALCHEMY_ENGINE_OPTIONS["connect_args"]["ssl"] = DB_SSL
 
     MAIL_SERVER = os.getenv("MAIL_SERVER", "")
     MAIL_PORT = int(os.getenv("MAIL_PORT", "587"))

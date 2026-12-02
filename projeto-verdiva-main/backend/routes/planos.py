@@ -21,9 +21,10 @@ from models import (
 )
 from routes.alimentos import alimentos_visiveis
 from routes.autenticacao import _texto
-from routes.comum import erro, json_body, tratar_banco
+from routes.comum import erro, iso_utc, json_body, tratar_banco
 from security import papel_requerido
 from services import nutricao
+from validators import hoje_brasilia
 
 planos_bp = Blueprint("planos", __name__)
 LIMITE_TEXTO = 5000
@@ -129,7 +130,7 @@ def _campos_item_plano(item):
 
 
 def _cabecalho(data):
-    inicio = _data(data, "data_inicio", date.today())
+    inicio = _data(data, "data_inicio", hoje_brasilia())
     fim = _data(data, "data_fim")
     if fim and fim < inicio:
         raise ValueError("A data de fim não pode ser antes da data de início.")
@@ -209,7 +210,7 @@ def plano_dict(plano, completo=True):
         dados.update(
             refeicoes=refeicoes,
             historico=[dict(tipo=h.tipo_alteracao, descricao=h.descricao, por=nomes.get(h.id_nutricionista),
-                            data=h.data_alteracao.isoformat() if h.data_alteracao else None) for h in historico],
+                            data=iso_utc(h.data_alteracao)) for h in historico],
         )
     return dados
 

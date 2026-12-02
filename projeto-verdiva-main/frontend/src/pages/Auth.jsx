@@ -10,6 +10,22 @@ import { Brand, BuscaCrn, formatarCpf } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 import { LinksLegais } from './Legal.jsx';
 
+const IDADE_MINIMA = 18;
+
+/** Idade completa em anos a partir de "AAAA-MM-DD" (sem passar por fuso horário). */
+function idadeEmAnos(texto) {
+  const [ano, mes, dia] = String(texto).split('-').map(Number);
+  const hoje = new Date();
+  return hoje.getFullYear() - ano - ((hoje.getMonth() + 1 < mes || (hoje.getMonth() + 1 === mes && hoje.getDate() < dia)) ? 1 : 0);
+}
+
+/** Maior data de nascimento aceita no cadastro (quem faz 18 anos hoje). */
+function dataLimite18() {
+  const hoje = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${hoje.getFullYear() - IDADE_MINIMA}-${pad(hoje.getMonth() + 1)}-${pad(hoje.getDate())}`;
+}
+
 export function Login() {
   const [role, setRole] = useState('profissional');
   const [email, setEmail] = useState('');
@@ -116,6 +132,13 @@ export function Registration() {
       return;
     }
 
+    if (idadeEmAnos(form.get('data_nascimento')) < IDADE_MINIMA) {
+      setError(role === 'cliente'
+        ? 'O cadastro pelo site é só para maiores de 18 anos. Menores de idade são cadastrados pelo nutricionista que faz o acompanhamento.'
+        : 'O cadastro de profissional exige 18 anos ou mais.');
+      return;
+    }
+
     const payload = {
       tipo_usuario: role,
       nome: form.get('nome'),
@@ -185,7 +208,7 @@ export function Registration() {
           <div className="field"><label htmlFor="register-name">Nome completo</label><input id="register-name" name="nome" autoComplete="name" maxLength="100" required /></div>
           <div className="field"><label htmlFor="register-cpf">CPF (11 dígitos, só números)</label><input id="register-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" maxLength="14" required onInput={(e) => { e.target.value = formatarCpf(e.target.value); }} /></div>
           {role === 'nutricionista' && perfil === 'nutricionista' && <div className="field"><label htmlFor="register-crn">CRN</label><input id="register-crn" name="crn" maxLength="20" placeholder="CRN-3/12345" required /></div>}
-          <div className="field"><label htmlFor="register-birth">Data de nascimento</label><input id="register-birth" name="data_nascimento" type="date" lang="pt-BR" required /></div>
+          <div className="field"><label htmlFor="register-birth">Data de nascimento</label><input id="register-birth" name="data_nascimento" type="date" lang="pt-BR" max={dataLimite18()} required /><small className="field-hint">É preciso ter 18 anos ou mais. Menores de idade são cadastrados pelo nutricionista.</small></div>
           <div className="field"><label htmlFor="register-phone">Telefone</label><input id="register-phone" name="telefone" type="tel" maxLength="14" autoComplete="tel" required /></div>
           <div className="field"><label htmlFor="register-email">E-mail</label><input id="register-email" name="email" type="email" maxLength="255" autoComplete="email" required /></div>
           {role === 'cliente' && (

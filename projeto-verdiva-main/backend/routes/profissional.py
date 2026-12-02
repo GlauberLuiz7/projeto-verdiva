@@ -33,6 +33,7 @@ from routes.comum import (
     avaliacoes_do_cliente,
     erro,
     foto_data_url,
+    iso_utc,
     json_body,
     limites_meta_agua,
     meta_agua_dict,
@@ -55,7 +56,7 @@ def _cliente_dict(cliente, ultima_avaliacao=None):
     return dict(
         id=cliente.id_cliente,
         codigo=codigo_cliente(cliente.id_cliente),
-        ultima_avaliacao=ultima_avaliacao.isoformat() if ultima_avaliacao else None,
+        ultima_avaliacao=iso_utc(ultima_avaliacao),
         nome=cliente.nome,
         email=cliente.email,
         telefone=cliente.telefone,
@@ -81,7 +82,7 @@ def _clientes_com_ultima_avaliacao(clientes):
 def _anamnese_dict(anamnese):
     dados = {campo: getattr(anamnese, campo) for campo in CAMPOS_ANAMNESE}
     dados["id"] = anamnese.id_anamnese
-    dados["data"] = anamnese.data_anamnese.isoformat() if anamnese.data_anamnese else None
+    dados["data"] = iso_utc(anamnese.data_anamnese)
     return dados
 
 

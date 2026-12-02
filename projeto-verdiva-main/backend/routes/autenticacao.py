@@ -11,7 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from extensions import db
 from models import Cliente, Consentimento, CpfRegistro, Nutricionista
 from routes.comum import buscar_nutricionista
-from validators import cpf_valido, validar_perfil_profissional
+from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_em_anos, validar_perfil_profissional
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -52,7 +52,7 @@ def _dados_comuns(data, exigir_senha=True):
         nascimento = date.fromisoformat(nascimento)
     except ValueError as exc:
         raise ValueError("Data de nascimento deve usar o formato AAAA-MM-DD.") from exc
-    if nascimento > date.today() or nascimento.year < 1900:
+    if nascimento > hoje_brasilia() or nascimento.year < 1900:
         raise ValueError("Data de nascimento inválida.")
     if not exigir_senha:
         return nome, cpf, nascimento, telefone, email, None
@@ -62,6 +62,11 @@ def _dados_comuns(data, exigir_senha=True):
     return nome, cpf, nascimento, telefone, email, senha
 
 
+MSG_MENOR_DE_IDADE = (
+    "O cadastro pelo site é só para maiores de 18 anos. "
+    "Menores de idade são cadastrados pelo nutricionista que faz o acompanhamento."
+)
+MSG_PROFISSIONAL_MENOR = "O cadastro de profissional exige 18 anos ou mais."
 MSG_CPF_EM_USO = "Este CPF já está cadastrado na Verdiva (como cliente ou profissional)."
 
 
@@ -135,6 +140,9 @@ def _cadastrar(tipo):
         nome, cpf, nascimento, telefone, email, senha = _dados_comuns(data)
         if data.get("aceite_termos") is not True:
             raise ValueError("É necessário aceitar o tratamento de dados pessoais para se cadastrar.")
+        if idade_em_anos(nascimento) < IDADE_MINIMA_CADASTRO:
+            # Menor de idade só entra cadastrado pelo nutricionista (POST /profissional/clientes).
+            raise ValueError(MSG_MENOR_DE_IDADE if tipo == "cliente" else MSG_PROFISSIONAL_MENOR)
         modelo = Cliente if tipo == "cliente" else Nutricionista
         if modelo.query.filter_by(email=email).first():
             return _erro("E-mail já cadastrado.", 409)

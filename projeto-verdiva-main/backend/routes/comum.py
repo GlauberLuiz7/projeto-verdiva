@@ -88,7 +88,7 @@ def avaliacao_dict(avaliacao, medida):
     peso, altura = _decimal(avaliacao.peso), _decimal(avaliacao.altura)
     dados = dict(
         id=avaliacao.id_avaliacao,
-        data=avaliacao.data_avaliacao.isoformat() if avaliacao.data_avaliacao else None,
+        data=iso_utc(avaliacao.data_avaliacao),
         peso=peso,
         altura=altura,
         imc=round(peso / (altura / 100) ** 2, 1) if peso and altura else None,

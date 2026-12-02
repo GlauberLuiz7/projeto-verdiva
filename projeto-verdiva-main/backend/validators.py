@@ -1,7 +1,21 @@
 """Validações reutilizáveis (sem dependência de Flask)."""
 
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+
+# Horário de Brasília (sem horário de verão desde 2019). O servidor (Vercel) e o banco (TiDB)
+# rodam em UTC: "hoje" e "agora" do usuário precisam vir daqui, não de date.today()/datetime.now().
+FUSO_BRASILIA = timezone(timedelta(hours=-3), "America/Sao_Paulo")
+IDADE_MINIMA_CADASTRO = 18
+
+
+def agora_brasilia():
+    """Data e hora atuais em Brasília, sem fuso (como o usuário digita no formulário)."""
+    return datetime.now(FUSO_BRASILIA).replace(tzinfo=None)
+
+
+def hoje_brasilia():
+    return datetime.now(FUSO_BRASILIA).date()
 
 
 def cpf_valido(cpf):
@@ -18,7 +32,7 @@ def cpf_valido(cpf):
 
 
 def idade_em_anos(nascimento, hoje=None):
-    hoje = hoje or date.today()
+    hoje = hoje or hoje_brasilia()
     return hoje.year - nascimento.year - ((hoje.month, hoje.day) < (nascimento.month, nascimento.day))
 
 

@@ -4,7 +4,7 @@ from flask import Blueprint, g, jsonify
 
 from extensions import db
 from models import CAMPOS_ANAMNESE, AnamneseNutricional, Cliente, MetaHidratacao
-from routes.comum import avaliacoes_do_cliente, buscar_nutricionista, erro, json_body, meta_agua_dict, tratar_banco
+from routes.comum import avaliacoes_do_cliente, buscar_nutricionista, erro, iso_utc, json_body, meta_agua_dict, tratar_banco
 from security import papel_requerido
 
 cliente_bp = Blueprint("cliente", __name__, url_prefix="/cliente")
@@ -84,7 +84,7 @@ def minha_anamnese():
         return jsonify(anamnese=None, total=0), 200
     campos = {campo: getattr(ultima, campo) for campo in CAMPOS_ANAMNESE if campo != "observacoes"}
     return jsonify(
-        anamnese=dict(data=ultima.data_anamnese.isoformat() if ultima.data_anamnese else None, **campos),
+        anamnese=dict(data=iso_utc(ultima.data_anamnese), **campos),
         total=consulta.count(),
     ), 200
 

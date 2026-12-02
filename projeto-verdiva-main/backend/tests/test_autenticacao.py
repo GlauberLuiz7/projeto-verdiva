@@ -1576,3 +1576,45 @@ def test_conta_apagada_direto_no_banco_libera_o_cpf(client):
     # CPF de conta que ainda existe continua bloqueado.
     r = client.post("/auth/cadastro/cliente", json=cliente_json(cpf=CPF_ANA, email="z@example.com"))
     assert r.status_code == 409
+
+
+def _nascimento_com_idade(anos):
+    from validators import hoje_brasilia
+
+    hoje = hoje_brasilia()
+    return hoje.replace(year=hoje.year - anos).isoformat() if not (hoje.month == 2 and hoje.day == 29) else f"{hoje.year - anos}-02-28"
+
+
+def test_menor_de_18_nao_se_cadastra_sozinho_mas_o_nutricionista_cadastra(client):
+    from routes.autenticacao import MSG_MENOR_DE_IDADE
+
+    r = client.post("/auth/cadastro/cliente", json=cliente_json(data_nascimento=_nascimento_com_idade(17)))
+    assert r.status_code == 400 and r.json["erro"] == MSG_MENOR_DE_IDADE
+    r = client.post("/auth/cadastro/nutricionista", json=nutricionista_json(data_nascimento=_nascimento_com_idade(17)))
+    assert r.status_code == 400
+    # Exatamente 18 anos hoje (no horário de Brasília) já pode.
+    cadastrar(client, "cliente", cliente_json(data_nascimento=_nascimento_com_idade(18)))
+
+    _, headers_nutri = criar_nutricionista_logado(client)
+    menor = dict(novo_cliente_json(data_nascimento=_nascimento_com_idade(12)), avaliacao={"peso": 40, "altura": 150})
+    assert client.post("/profissional/clientes", headers=headers_nutri, json=menor).status_code == 201
+    # Profissional não pode mudar a própria data para menor de 18.
+    r = client.patch("/conta", headers=headers_nutri, json={"data_nascimento": _nascimento_com_idade(16)})
+    assert r.status_code == 400
+
+
+def test_datas_do_banco_saem_em_utc_e_hoje_e_de_brasilia(client):
+    from datetime import datetime, timedelta, timezone
+
+    from validators import agora_brasilia, hoje_brasilia
+
+    utc_menos_3 = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=3)
+    assert abs((agora_brasilia() - utc_menos_3).total_seconds()) < 5
+    assert hoje_brasilia() == agora_brasilia().date()
+
+    _, headers_nutri = criar_nutricionista_logado(client)
+    novo = dict(novo_cliente_json(), avaliacao={"peso": 70, "altura": 170})
+    id_cliente = client.post("/profissional/clientes", headers=headers_nutri, json=novo).json["id"]
+    avaliacoes = client.get(f"/profissional/clientes/{id_cliente}/avaliacoes", headers=headers_nutri).json
+    datas = [a["data"] for a in (avaliacoes.get("avaliacoes") or avaliacoes.get("historico") or [])]
+    assert datas and all(d.endswith("+00:00") for d in datas)

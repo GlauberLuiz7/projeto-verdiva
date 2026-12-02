@@ -198,6 +198,10 @@ export function Registration() {
           </div>
           <h2>Criar conta</h2>
           <p className="login-sub">Preencha seus dados para se cadastrar como {role === 'cliente' ? 'cliente' : 'profissional de nutrição'}.</p>
+          <p className="form-message aviso">
+            <strong>Cadastro apenas para maiores de 18 anos.</strong>
+            {role === 'cliente' && ' Menores de idade (a partir de 12 anos) são cadastrados pelo nutricionista que faz o acompanhamento.'}
+          </p>
           {role === 'nutricionista' && (
             <fieldset className="choice-group">
               <legend>Você é:</legend>

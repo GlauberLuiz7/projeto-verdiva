@@ -52,7 +52,7 @@ CREATE TABLE `acompanhamento_nutricional` (
   PRIMARY KEY (`id_acompanhamento`),
   KEY `fk_acomp_cliente` (`id_cliente`),
   KEY `fk_acomp_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_acomp_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_acomp_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_acomp_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -120,7 +120,7 @@ CREATE TABLE `alimento_identificado` (
   KEY `fk_identificado_analise` (`id_analise`),
   KEY `fk_identificado_alimento` (`id_alimento`),
   CONSTRAINT `fk_identificado_alimento` FOREIGN KEY (`id_alimento`) REFERENCES `alimento` (`id_alimento`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `fk_identificado_analise` FOREIGN KEY (`id_analise`) REFERENCES `analise_foto_refeicao` (`id_analise`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_identificado_analise` FOREIGN KEY (`id_analise`) REFERENCES `analise_foto_refeicao` (`id_analise`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `chk_confianca_identificacao` CHECK (((`confianca_identificacao` is null) or (`confianca_identificacao` between 0 and 100))),
   CONSTRAINT `chk_quantidade_estimada` CHECK (((`quantidade_estimada` is null) or (`quantidade_estimada` > 0)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -205,7 +205,7 @@ CREATE TABLE `analise_foto_refeicao` (
   `data_conclusao` datetime DEFAULT NULL,
   PRIMARY KEY (`id_analise`),
   KEY `fk_analise_refeicao` (`id_refeicao`),
-  CONSTRAINT `fk_analise_refeicao` FOREIGN KEY (`id_refeicao`) REFERENCES `refeicao` (`id_refeicao`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_analise_refeicao` FOREIGN KEY (`id_refeicao`) REFERENCES `refeicao` (`id_refeicao`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `chk_confianca_analise` CHECK (((`confianca_analise` is null) or (`confianca_analise` between 0 and 100)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -242,7 +242,7 @@ CREATE TABLE `anamnese_nutricional` (
   PRIMARY KEY (`id_anamnese`),
   KEY `fk_anamnese_cliente` (`id_cliente`),
   KEY `fk_anamnese_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_anamnese_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_anamnese_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_anamnese_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -305,7 +305,7 @@ CREATE TABLE `avaliacao_nutricional` (
   PRIMARY KEY (`id_avaliacao`),
   KEY `fk_avaliacao_cliente` (`id_cliente`),
   KEY `fk_avaliacao_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_avaliacao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_avaliacao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_avaliacao_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -401,7 +401,7 @@ CREATE TABLE `consulta` (
   PRIMARY KEY (`id_consulta`),
   KEY `fk_consulta_cliente` (`id_cliente`),
   KEY `fk_consulta_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_consulta_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_consulta_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_consulta_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `chk_duracao_consulta` CHECK ((`duracao_minutos` > 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -507,7 +507,7 @@ CREATE TABLE `historico_alimentar` (
   `data_registro` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_historico`),
   UNIQUE KEY `uq_historico_cliente_data` (`id_cliente`,`data_referencia`),
-  CONSTRAINT `fk_historico_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_historico_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -537,7 +537,7 @@ CREATE TABLE `historico_plano_alimentar` (
   PRIMARY KEY (`id_historico_plano`),
   KEY `fk_historico_plano` (`id_plano`),
   KEY `fk_historico_plano_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_historico_plano` FOREIGN KEY (`id_plano`) REFERENCES `plano_alimentar` (`id_plano`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_historico_plano` FOREIGN KEY (`id_plano`) REFERENCES `plano_alimentar` (`id_plano`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_historico_plano_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -574,7 +574,7 @@ CREATE TABLE `item_plano_alimentar` (
   KEY `fk_item_plano_medida` (`id_medida_caseira`),
   CONSTRAINT `fk_item_plano_alimento` FOREIGN KEY (`id_alimento`) REFERENCES `alimento` (`id_alimento`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_item_plano_medida` FOREIGN KEY (`id_medida_caseira`) REFERENCES `medida_caseira` (`id_medida_caseira`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_item_plano` FOREIGN KEY (`id_plano`) REFERENCES `plano_alimentar` (`id_plano`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_item_plano` FOREIGN KEY (`id_plano`) REFERENCES `plano_alimentar` (`id_plano`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `chk_item_plano_quantidade` CHECK ((`quantidade` > 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -609,7 +609,7 @@ CREATE TABLE `item_refeicao` (
   KEY `fk_item_refeicao_medida` (`id_medida_caseira`),
   CONSTRAINT `fk_item_refeicao_alimento` FOREIGN KEY (`id_alimento`) REFERENCES `alimento` (`id_alimento`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `fk_item_refeicao_medida` FOREIGN KEY (`id_medida_caseira`) REFERENCES `medida_caseira` (`id_medida_caseira`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_item_refeicao_refeicao` FOREIGN KEY (`id_refeicao`) REFERENCES `refeicao` (`id_refeicao`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_item_refeicao_refeicao` FOREIGN KEY (`id_refeicao`) REFERENCES `refeicao` (`id_refeicao`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `chk_item_quantidade` CHECK ((`quantidade` > 0))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -674,7 +674,7 @@ CREATE TABLE `medida_corporal` (
   `observacoes` text,
   PRIMARY KEY (`id_medida`),
   KEY `fk_medida_avaliacao` (`id_avaliacao`),
-  CONSTRAINT `fk_medida_avaliacao` FOREIGN KEY (`id_avaliacao`) REFERENCES `avaliacao_nutricional` (`id_avaliacao`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_medida_avaliacao` FOREIGN KEY (`id_avaliacao`) REFERENCES `avaliacao_nutricional` (`id_avaliacao`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -700,7 +700,7 @@ CREATE TABLE `meta_hidratacao` (
   `id_nutricionista` int NOT NULL,
   `atualizado_em` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_cliente`),
-  CONSTRAINT `fk_meta_hidratacao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`)
+  CONSTRAINT `fk_meta_hidratacao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -790,7 +790,7 @@ CREATE TABLE `objetivo_nutricional` (
   `data_registro` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_objetivo`),
   KEY `fk_objetivo_cliente` (`id_cliente`),
-  CONSTRAINT `fk_objetivo_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_objetivo_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `chk_periodo_objetivo` CHECK (((`data_fim` is null) or (`data_fim` >= `data_inicio`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -825,7 +825,7 @@ CREATE TABLE `plano_alimentar` (
   PRIMARY KEY (`id_plano`),
   KEY `fk_plano_cliente` (`id_cliente`),
   KEY `fk_plano_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_plano_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_plano_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_plano_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT `chk_periodo_plano` CHECK (((`data_fim` is null) or (`data_fim` >= `data_inicio`)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -855,7 +855,7 @@ CREATE TABLE `refeicao` (
   `observacoes` text,
   PRIMARY KEY (`id_refeicao`),
   KEY `fk_refeicao_cliente` (`id_cliente`),
-  CONSTRAINT `fk_refeicao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_refeicao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -885,7 +885,7 @@ CREATE TABLE `restricao_alimentar` (
   `ativo` tinyint(1) NOT NULL DEFAULT '1',
   PRIMARY KEY (`id_restricao`),
   KEY `fk_restricao_cliente` (`id_cliente`),
-  CONSTRAINT `fk_restricao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE RESTRICT ON UPDATE CASCADE
+  CONSTRAINT `fk_restricao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -917,7 +917,7 @@ CREATE TABLE `resumo_nutricional_refeicao` (
   `data_calculo` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_resumo`),
   KEY `fk_resumo_refeicao` (`id_refeicao`),
-  CONSTRAINT `fk_resumo_refeicao` FOREIGN KEY (`id_refeicao`) REFERENCES `refeicao` (`id_refeicao`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_resumo_refeicao` FOREIGN KEY (`id_refeicao`) REFERENCES `refeicao` (`id_refeicao`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `chk_resumo_valores` CHECK (((`calorias` >= 0) and (`proteinas_g` >= 0) and (`carboidratos_g` >= 0) and (`gorduras_g` >= 0) and (`fibras_g` >= 0)))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

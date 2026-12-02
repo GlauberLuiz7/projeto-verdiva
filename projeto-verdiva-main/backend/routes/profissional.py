@@ -40,7 +40,7 @@ from routes.comum import (
     tratar_banco,
 )
 from security import papel_requerido
-from validators import idade_em_anos
+from validators import IDADE_MINIMA_CLIENTE_PROFISSIONAL, idade_em_anos
 
 profissional_bp = Blueprint("profissional", __name__, url_prefix="/profissional")
 LIMITE_CAMPO_ANAMNESE = 5000
@@ -279,6 +279,8 @@ def cadastrar_cliente():
     try:
         data = json_body()
         nome, cpf, nascimento, telefone, email, _ = _dados_comuns(data, exigir_senha=False)
+        if idade_em_anos(nascimento) < IDADE_MINIMA_CLIENTE_PROFISSIONAL:
+            raise ValueError("O cliente precisa ter 12 anos ou mais.")
         sexo = _texto(data, "sexo", 10)
         atividade = _texto(data, "atividade", 3)
         if data.get("aceite_termos") is not True:

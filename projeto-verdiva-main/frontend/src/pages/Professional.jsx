@@ -22,6 +22,13 @@ import { MetaAguaEditor } from '../MetaAgua.jsx';
 import { DiarioView } from './Diario.jsx';
 import { PlanoTab } from './Planos.jsx';
 
+/** Data (AAAA-MM-DD) de quem completa `anos` hoje: limite do campo de nascimento. */
+function dataHaAnos(anos) {
+  const hoje = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${hoje.getFullYear() - anos}-${pad(hoje.getMonth() + 1)}-${pad(hoje.getDate())}`;
+}
+
 /** Fotos dos clientes listados ({ id: dataUrl }). Se a busca falhar, ficam as iniciais. */
 function useFotosClientes(ids) {
   const chave = ids.join(',');
@@ -321,7 +328,7 @@ export function ProfessionalNewClient({ current }) {
           <div className="form-grid">
             <div className="field full"><label htmlFor="novo-nome">Nome completo</label><input id="novo-nome" name="nome" maxLength="100" required /></div>
             <div className="field"><label htmlFor="novo-cpf">CPF (11 dígitos, só números)</label><input id="novo-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" maxLength="14" required onInput={(e) => { e.target.value = formatarCpf(e.target.value); }} /></div>
-            <div className="field"><label htmlFor="novo-nascimento">Data de nascimento</label><input id="novo-nascimento" name="data_nascimento" type="date" lang="pt-BR" required /></div>
+            <div className="field"><label htmlFor="novo-nascimento">Data de nascimento</label><input id="novo-nascimento" name="data_nascimento" type="date" lang="pt-BR" max={dataHaAnos(12)} required /><small className="field-hint">O cliente precisa ter 12 anos ou mais.</small></div>
             <div className="field"><label htmlFor="novo-telefone">Telefone</label><input id="novo-telefone" name="telefone" type="tel" maxLength="14" required /></div>
             <div className="field"><label htmlFor="novo-email">E-mail</label><input id="novo-email" name="email" type="email" maxLength="255" required /></div>
             <div className="field">

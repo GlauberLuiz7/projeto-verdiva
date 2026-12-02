@@ -1598,6 +1598,11 @@ def test_menor_de_18_nao_se_cadastra_sozinho_mas_o_nutricionista_cadastra(client
     _, headers_nutri = criar_nutricionista_logado(client)
     menor = dict(novo_cliente_json(data_nascimento=_nascimento_com_idade(12)), avaliacao={"peso": 40, "altura": 150})
     assert client.post("/profissional/clientes", headers=headers_nutri, json=menor).status_code == 201
+    # Abaixo de 12 anos, nem o nutricionista cadastra.
+    crianca = dict(novo_cliente_json(cpf=CPF_DAVI, email="davi@example.com", data_nascimento=_nascimento_com_idade(11)),
+                   avaliacao={"peso": 35, "altura": 140})
+    r = client.post("/profissional/clientes", headers=headers_nutri, json=crianca)
+    assert r.status_code == 400 and "12 anos" in r.json["erro"]
     # Profissional não pode mudar a própria data para menor de 18.
     r = client.patch("/conta", headers=headers_nutri, json={"data_nascimento": _nascimento_com_idade(16)})
     assert r.status_code == 400

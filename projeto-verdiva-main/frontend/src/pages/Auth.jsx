@@ -134,7 +134,7 @@ export function Registration() {
 
     if (idadeEmAnos(form.get('data_nascimento')) < IDADE_MINIMA) {
       setError(role === 'cliente'
-        ? 'O cadastro pelo site é só para maiores de 18 anos. Menores de idade são cadastrados pelo nutricionista que faz o acompanhamento.'
+        ? 'O cadastro pelo site é só para maiores de 18 anos. Menores de idade (a partir de 12 anos) são cadastrados pelo nutricionista que faz o acompanhamento.'
         : 'O cadastro de profissional exige 18 anos ou mais.');
       return;
     }
@@ -208,7 +208,7 @@ export function Registration() {
           <div className="field"><label htmlFor="register-name">Nome completo</label><input id="register-name" name="nome" autoComplete="name" maxLength="100" required /></div>
           <div className="field"><label htmlFor="register-cpf">CPF (11 dígitos, só números)</label><input id="register-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" maxLength="14" required onInput={(e) => { e.target.value = formatarCpf(e.target.value); }} /></div>
           {role === 'nutricionista' && perfil === 'nutricionista' && <div className="field"><label htmlFor="register-crn">CRN</label><input id="register-crn" name="crn" maxLength="20" placeholder="CRN-3/12345" required /></div>}
-          <div className="field"><label htmlFor="register-birth">Data de nascimento</label><input id="register-birth" name="data_nascimento" type="date" lang="pt-BR" max={dataLimite18()} required /><small className="field-hint">É preciso ter 18 anos ou mais. Menores de idade são cadastrados pelo nutricionista.</small></div>
+          <div className="field"><label htmlFor="register-birth">Data de nascimento</label><input id="register-birth" name="data_nascimento" type="date" lang="pt-BR" max={dataLimite18()} required /><small className="field-hint">É preciso ter 18 anos ou mais. Menores de idade (a partir de 12 anos) são cadastrados pelo nutricionista.</small></div>
           <div className="field"><label htmlFor="register-phone">Telefone</label><input id="register-phone" name="telefone" type="tel" maxLength="14" autoComplete="tel" required /></div>
           <div className="field"><label htmlFor="register-email">E-mail</label><input id="register-email" name="email" type="email" maxLength="255" autoComplete="email" required /></div>
           {role === 'cliente' && (

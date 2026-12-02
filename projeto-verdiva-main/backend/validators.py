@@ -6,7 +6,8 @@ from datetime import date, datetime, timedelta, timezone
 # Horário de Brasília (sem horário de verão desde 2019). O servidor (Vercel) e o banco (TiDB)
 # rodam em UTC: "hoje" e "agora" do usuário precisam vir daqui, não de date.today()/datetime.now().
 FUSO_BRASILIA = timezone(timedelta(hours=-3), "America/Sao_Paulo")
-IDADE_MINIMA_CADASTRO = 18
+IDADE_MINIMA_CADASTRO = 18  # cadastro pelo próprio site
+IDADE_MINIMA_CLIENTE_PROFISSIONAL = 12  # cliente cadastrado pelo nutricionista
 
 
 def agora_brasilia():

@@ -64,7 +64,7 @@ def _dados_comuns(data, exigir_senha=True):
 
 MSG_MENOR_DE_IDADE = (
     "O cadastro pelo site é só para maiores de 18 anos. "
-    "Menores de idade são cadastrados pelo nutricionista que faz o acompanhamento."
+    "Menores de idade (a partir de 12 anos) são cadastrados pelo nutricionista que faz o acompanhamento."
 )
 MSG_PROFISSIONAL_MENOR = "O cadastro de profissional exige 18 anos ou mais."
 MSG_CPF_EM_USO = "Este CPF já está cadastrado na Verdiva (como cliente ou profissional)."

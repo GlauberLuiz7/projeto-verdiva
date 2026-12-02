@@ -1,0 +1,6 @@
+# Segredos e arquivos locais: nunca vão para o GitHub
+.env*
+!.env.example
+.vercel/
+.DS_Store
+backups/

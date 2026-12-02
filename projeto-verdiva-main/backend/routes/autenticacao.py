@@ -82,14 +82,29 @@ def cpf_em_uso(cpf, ignorar=None):
     return False
 
 
+def _liberar_cpf_orfao(cpf):
+    """Remove de cpf_registro o CPF cuja conta (cliente ou nutricionista) não existe mais."""
+    registro = db.session.get(CpfRegistro, cpf)
+    if registro is None:
+        return
+    modelo = Cliente if registro.tipo_usuario == "cliente" else Nutricionista
+    if db.session.get(modelo, registro.id_usuario) is None:
+        db.session.delete(registro)
+        db.session.flush()
+
+
 def registrar_cpf(cpf, tipo_usuario, id_usuario):
     """Grava (ou atualiza) o CPF da conta no registro global, dentro da transação atual.
 
     O CPF é a chave primária de cpf_registro: se outra conta (de qualquer tipo) já usa o CPF,
     o flush levanta IntegrityError, mesmo que as duas requisições tenham chegado ao mesmo tempo.
     Quem chama deve fazer rollback e responder 409 (MSG_CPF_EM_USO).
+
+    Se a conta dona do CPF foi apagada direto no banco, a linha de cpf_registro fica órfã e
+    travaria o CPF para sempre. Antes de gravar, uma linha órfã com este CPF é removida.
     """
-    registro = CpfRegistro.query.filter_by(tipo_usuario=tipo_usuario, id_usuario=id_usuario).first()
+    _liberar_cpf_orfao(cpf)
+    registro =CpfRegistro.query.filter_by(tipo_usuario=tipo_usuario, id_usuario=id_usuario).first()
     if registro is None:
         db.session.add(CpfRegistro(cpf=cpf, tipo_usuario=tipo_usuario, id_usuario=id_usuario))
     elif registro.cpf != cpf:

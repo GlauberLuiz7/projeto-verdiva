@@ -1556,3 +1556,23 @@ def test_cliente_ve_a_propria_anamnese_sem_as_observacoes_do_profissional(client
     _, headers_outro = criar_cliente_logado(client, cpf=CPF_CARLA, email="carla@example.com")
     assert client.get("/cliente/anamnese", headers=headers_outro).json["anamnese"] is None
     assert client.get("/cliente/anamnese", headers=headers_nutri).status_code == 403
+
+def test_conta_apagada_direto_no_banco_libera_o_cpf(client):
+    """Cliente cadastrado por engano e apagado na mão no banco: o CPF volta a ficar livre."""
+    from sqlalchemy import text
+
+    from models import CpfRegistro
+
+    id_cliente = cadastrar(client, "cliente", cliente_json())
+    db.session.execute(text("DELETE FROM cliente WHERE id_cliente = :id"), {"id": id_cliente})
+    db.session.commit()
+    # A linha de cpf_registro ficou órfã (ninguém a apagou)...
+    assert CpfRegistro.query.filter_by(cpf=CPF_ANA).count() == 1
+
+    # ...mas a mesma pessoa consegue se cadastrar como nutricionista.
+    id_nutri = cadastrar(client, "nutricionista", nutricionista_json(cpf=CPF_ANA))
+    registro = db.session.get(CpfRegistro, CPF_ANA)
+    assert (registro.tipo_usuario, registro.id_usuario) == ("nutricionista", id_nutri)
+    # CPF de conta que ainda existe continua bloqueado.
+    r = client.post("/auth/cadastro/cliente", json=cliente_json(cpf=CPF_ANA, email="z@example.com"))
+    assert r.status_code == 409

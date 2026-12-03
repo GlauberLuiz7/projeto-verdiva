@@ -273,7 +273,7 @@ export function PasswordRecovery() {
   const navigate = useNavigation();
   const { onAuthenticated } = useAuth();
   // A tela só pede o e-mail. O tipo vem do link do login (?tipo=); sem ele, a API descobre pelo e-mail.
-  const [tipoUsuario] = useState(() => {
+  const [tipoUsuario, setTipoUsuario] = useState(() => {
     const tipo = new URLSearchParams(window.location.search).get('tipo');
     if (tipo === 'cliente') return 'cliente';
     return tipo === 'profissional' ? 'nutricionista' : undefined;
@@ -319,7 +319,9 @@ export function PasswordRecovery() {
   function confirmarCodigo(event) {
     event.preventDefault();
     executar(async () => {
-      setTokenRedefinicao(await verificarCodigoRecuperacao({ email, tipoUsuario, codigo }));
+      const verificado = await verificarCodigoRecuperacao({ email, tipoUsuario, codigo });
+      setTokenRedefinicao(verificado.token);
+      if (verificado.tipoUsuario) setTipoUsuario(verificado.tipoUsuario);
       setInfo('');
       setEtapa('senha');
     });

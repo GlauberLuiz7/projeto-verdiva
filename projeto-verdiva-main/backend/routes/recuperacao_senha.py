@@ -48,12 +48,14 @@ def _email_e_tipo(data):
 
 
 def _buscar_conta(email, tipo):
-    """Devolve (tipo, usuario) ou (None, None). Sem tipo, procura cliente e depois nutricionista.
+    """Devolve (tipo, usuario) ou (None, None). Procura primeiro no tipo informado, depois nos outros.
 
-    O e-mail é único em cada tabela, mas pode existir nas duas; nesse caso, sem tipo, vale o
-    cliente (o link do login envia o tipo escolhido, então isso só acontece abrindo a página direto).
+    O tipo vem do botão marcado no login ("Sou profissional" já vem marcado). Um cliente que pede o
+    código sem trocar para "Sou cliente" não era encontrado e o código nunca chegava. O e-mail é único
+    em cada tabela, mas pode existir nas duas; nesse caso vale o tipo informado (ou cliente, sem tipo).
     """
-    for tipo_conta in [tipo] if tipo else list(MODELOS):
+    ordem = [tipo] + [t for t in MODELOS if t != tipo] if tipo else list(MODELOS)
+    for tipo_conta in ordem:
         usuario = MODELOS[tipo_conta].query.filter_by(email=email).first()
         if usuario is not None:
             return tipo_conta, usuario
@@ -184,7 +186,8 @@ def verificar_codigo():
         additional_claims={"proposito": PROPOSITO_REDEFINICAO, "senha_fp": _impressao_senha(usuario.senha)},
         expires_delta=VALIDADE_TOKEN_REDEFINICAO,
     )
-    return jsonify(token_redefinicao=token), 200
+    # O tipo real da conta (pode diferir do botão marcado no login) para o login automático depois.
+    return jsonify(token_redefinicao=token, tipo_usuario=tipo), 200
 
 
 @senha_bp.post("/redefinir")

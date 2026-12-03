@@ -1623,3 +1623,23 @@ def test_datas_do_banco_saem_em_utc_e_hoje_e_de_brasilia(client):
     avaliacoes = client.get(f"/profissional/clientes/{id_cliente}/avaliacoes", headers=headers_nutri).json
     datas = [a["data"] for a in (avaliacoes.get("avaliacoes") or avaliacoes.get("historico") or [])]
     assert datas and all(d.endswith("+00:00") for d in datas)
+
+
+def test_cliente_do_nutricionista_recebe_codigo_mesmo_com_sou_profissional_marcado(client):
+    """O login abre com "Sou profissional" marcado: o pedido chega com tipo nutricionista."""
+    _, headers_nutri = criar_nutricionista_logado(client)
+    novo = dict(novo_cliente_json(), avaliacao={"peso": 70, "altura": 170})
+    assert client.post("/profissional/clientes", headers=headers_nutri, json=novo).status_code == 201
+
+    pedido = {"email": "carla@example.com", "tipo_usuario": "nutricionista"}
+    with mail.record_messages() as enviados:
+        assert client.post("/auth/senha/esqueci", json=pedido).status_code == 200
+    assert len(enviados) == 1 and enviados[0].recipients == ["carla@example.com"]
+    codigo = re.search(r"\b(\d{6})\b", enviados[0].body).group(1)
+
+    r = client.post("/auth/senha/verificar", json=dict(pedido, codigo=codigo))
+    assert r.status_code == 200 and r.json["tipo_usuario"] == "cliente"
+    token = r.json["token_redefinicao"]
+    r = client.post("/auth/senha/redefinir", headers={"Authorization": f"Bearer {token}"}, json={"nova_senha": "senha-nova-123"})
+    assert r.status_code == 200
+    entrar(client, "carla@example.com", "senha-nova-123", "cliente")

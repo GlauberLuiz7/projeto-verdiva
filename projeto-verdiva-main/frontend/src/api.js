@@ -126,7 +126,7 @@ export async function verificarCodigoRecuperacao({ email, tipoUsuario, codigo })
     method: 'POST',
     body: { email, tipo_usuario: tipoUsuario, codigo },
   });
-  return result.token_redefinicao;
+  return { token: result.token_redefinicao, tipoUsuario: result.tipo_usuario };
 }
 
 export function redefinirSenha(tokenRedefinicao, novaSenha) {

@@ -88,7 +88,7 @@ export function Login() {
             <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 400, color: 'var(--text-muted)' }}>
               <input style={{ width: 'auto' }} type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} /> Lembrar de mim
             </label>
-            <Link to={`/recuperar-senha?tipo=${role}`}>Esqueci minha senha</Link>
+            <Link to="/recuperar-senha">Esqueci minha senha</Link>
           </div>
           {error && <p className="form-message error" role="alert">{error}</p>}
           <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
@@ -272,12 +272,9 @@ const ESPERA_REENVIO_SEGUNDOS = 60;
 export function PasswordRecovery() {
   const navigate = useNavigation();
   const { onAuthenticated } = useAuth();
-  // A tela só pede o e-mail. O tipo vem do link do login (?tipo=); sem ele, a API descobre pelo e-mail.
-  const [tipoUsuario, setTipoUsuario] = useState(() => {
-    const tipo = new URLSearchParams(window.location.search).get('tipo');
-    if (tipo === 'cliente') return 'cliente';
-    return tipo === 'profissional' ? 'nutricionista' : undefined;
-  });
+  // Tela única para clientes e profissionais: só o e-mail. A API descobre a conta pelo e-mail e,
+  // depois do código certo, informa o tipo (usado só no login automático ao final).
+  const [tipoUsuario, setTipoUsuario] = useState(undefined);
   const [etapa, setEtapa] = useState('email'); // 'email' | 'codigo' | 'senha'
   const [email, setEmail] = useState('');
   const [codigo, setCodigo] = useState('');
@@ -375,7 +372,7 @@ export function PasswordRecovery() {
         {etapa === 'email' && (
           <form className="login-form" onSubmit={enviarCodigo}>
             <h2>Esqueci minha senha</h2>
-            <p className="login-sub">Informe o e-mail da sua conta. Enviaremos um código para ele.</p>
+            <p className="login-sub">Vale para clientes e profissionais. Informe o e-mail da sua conta e enviaremos um código para ele.</p>
             <div className="field">
               <label htmlFor="recovery-email">E-mail</label>
               <input id="recovery-email" type="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={(event) => setEmail(event.target.value)} required />

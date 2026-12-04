@@ -4,7 +4,7 @@ Flask 3 + SQLAlchemy + JWT, conectado a um MySQL 8 **já criado por scripts SQL*
 
 ## 1. Banco de dados
 
-`sql/verdiva.sql` é o banco da Verdiva (33 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
+`sql/verdiva.sql` é o banco da Verdiva (34 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
 
 **Atenção: ele tem `DROP TABLE`, então importar apaga os dados das tabelas** (cadastros de teste, por exemplo). Exporte antes o que quiser guardar.
 
@@ -28,6 +28,7 @@ Em um banco com dados, **nunca** importe o `verdiva.sql` (ele tem `DROP TABLE`).
 | `sql/007_cadastro_codigo_email.sql` | Cria `cadastro_codigo_email` (hash do código de 6 dígitos que confirma o e-mail no cadastro). **Rode antes de publicar o cadastro com código**: sem a tabela, ninguém consegue se cadastrar. |
 | `sql/008_foto_refeicao.sql` | Cria `foto_refeicao` (foto da refeição por IA que o cliente autorizou enviar ao nutricionista; apagada junto com a refeição). **Rode antes de publicar** a foto para o nutricionista: sem a tabela, o diário responde 503. |
 | `sql/009_plano_meta_nutricional.sql` | Cria `plano_meta_nutricional` (metas de kcal, proteínas, carboidratos, gorduras e fibras do plano alimentar; apagadas junto com o plano). **Rode antes de publicar** as metas: sem a tabela, os planos respondem 503. |
+| `sql/010_sequencia_id.sql` | Cria `sequencia_id` (último ID entregue em cada tabela; só cresce, então um ID apagado nunca volta). **Rode antes de publicar** o contador: sem a tabela, nenhum registro novo é gravado (503). |
 
 **Rode a 003 antes de publicar a API que usa `cpf_registro`**: sem a tabela, os cadastros novos respondem 503.
 

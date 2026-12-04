@@ -23,7 +23,8 @@
 --   * tabela cadastro_codigo_email (codigo/PIN do e-mail que confirma o cadastro; ver sql/007_cadastro_codigo_email.sql)
 --   * tabela foto_refeicao (foto da refeicao por IA que o cliente enviou ao nutricionista; ver sql/008_foto_refeicao.sql)
 --   * tabela plano_meta_nutricional (metas de kcal e macronutrientes do plano; ver sql/009_plano_meta_nutricional.sql)
---   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003, 004, 006, 007, 008 e 009.
+--   * tabela sequencia_id (contador de IDs por tabela, so cresce; ver sql/010_sequencia_id.sql)
+--   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003, 004, 006, 007, 008, 009 e 010.
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -926,6 +927,29 @@ CREATE TABLE `plano_meta_nutricional` (
 LOCK TABLES `plano_meta_nutricional` WRITE;
 /*!40000 ALTER TABLE `plano_meta_nutricional` DISABLE KEYS */;
 /*!40000 ALTER TABLE `plano_meta_nutricional` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `sequencia_id`
+--
+
+DROP TABLE IF EXISTS `sequencia_id`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `sequencia_id` (
+  `tabela` varchar(64) NOT NULL,
+  `ultimo_id` bigint NOT NULL DEFAULT '0',
+  PRIMARY KEY (`tabela`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `sequencia_id`
+--
+
+LOCK TABLES `sequencia_id` WRITE;
+/*!40000 ALTER TABLE `sequencia_id` DISABLE KEYS */;
+/*!40000 ALTER TABLE `sequencia_id` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

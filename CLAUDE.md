@@ -152,6 +152,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     Sem ela o diário responde 503.
   - `009_plano_meta_nutricional.sql`: cria `plano_meta_nutricional` (metas do plano, FK ON DELETE CASCADE para
     `plano_alimentar`). Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, pelo Navicat, antes do push.
+  - `010_sequencia_id.sql`: cria `sequencia_id` (contador de IDs por tabela). Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
+    Sem ela, nenhum registro novo é gravado (503).
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -160,11 +162,18 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   apague o banco.
 - **IDs em sequência, escolhidos pela aplicação** (`models/ids_sequenciais.py`). No TiDB Starter o banco desliga
   quando fica parado e, ao religar, descarta os IDs reservados: mesmo com `AUTO_ID_CACHE=1` (já aplicado em todas as
-  tabelas) o AUTO_INCREMENT pulava de 4000 em 4000 (clientes 124002, 128002…). Agora, antes de gravar, a aplicação
-  usa o maior ID + 1, com fila por tabela (`GET_LOCK('verdiva_id_<tabela>')`, solta quando a conexão volta ao pool)
-  e `FOR UPDATE`. Testado no MySQL: 10 gravações simultâneas saíram 124006…124015, sem erro (só com `FOR UPDATE`
-  dava deadlock). Vale para toda tabela com PK inteira única que não é FK. Os IDs antigos com saltos continuam
-  (renumerar mexeria em todos os dados de produção; não feito).
+  tabelas) o AUTO_INCREMENT pulava de 4000 em 4000 (clientes 124002, 128002…).
+  - A tabela `sequencia_id` guarda o último número entregue por tabela e **só cresce**. Antes da gravação, os
+    registros novos reservam um bloco: `max(ultimo_id, maior ID da tabela) + quantidade`, num único
+    `INSERT … ON DUPLICATE KEY UPDATE`, numa transação curta e separada (a trava não acompanha o pedido nem o
+    envio do e-mail). Pedido que falha deixa um buraco de 1, nunca número repetido.
+  - Por quê não "maior ID + 1" (versão de `889ff99`, substituída): apagar o registro de maior ID devolvia o
+    número, e a conta nova herdava a foto, o consentimento e o token da conta apagada (achado da revisão de QA).
+    A versão com `GET_LOCK` também segurava a trava durante o envio do e-mail.
+  - Testado no MySQL: 10 gravações simultâneas em sequência sem erro, 1ª vez de uma tabela com 8 simultâneas,
+    apagar o maior não reaproveita. (`INSERT IGNORE` + `UPDATE` separados davam deadlock.)
+  - Vale para toda tabela com PK inteira única que não é FK. Os IDs antigos com saltos continuam.
+- **E-mail:** `send_email` usa tempo-limite de 15 s no SMTP (o Flask-Mail não define nenhum).
 - **Datas:** `meta_hidratacao.atualizado_em` é gravado pela API em UTC; a API envia ISO com `+00:00`.
 
 ## Regras de negócio e decisões (com o porquê)
@@ -423,3 +432,6 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   antes das refeições, com comparativo planejado × meta: tabela `plano_meta_nutricional` (migração 009, 33 tabelas).
 - 2026-12-04 · (este commit) · IDs novos em sequência (maior ID + 1, com fila por tabela), sem os saltos de 4000 do
   TiDB Starter. Sem migração.
+- 2026-12-04 · (este commit) · Revisão de QA/segurança: IDs passam a vir de um contador que só cresce
+  (`sequencia_id`, migração 010, 34 tabelas), sem reaproveitar o ID de registro apagado e sem trava durante o
+  envio do e-mail; tempo-limite de 15 s no SMTP.

@@ -1972,28 +1972,46 @@ def test_telefone_so_numeros_com_ddd_e_guardado_sem_mascara(client):
 
 
 def test_ids_em_sequencia_sem_os_saltos_do_tidb(taco):
-    """A aplicação escolhe o maior ID + 1 (no TiDB o AUTO_INCREMENT pula de 4000 em 4000)."""
+    """A aplicação numera em sequência (no TiDB o AUTO_INCREMENT pula de 4000 em 4000)."""
     from extensions import db
-    from models import FonteAlimento, Nutriente
+    from models import FonteAlimento, Nutriente, SequenciaId
 
     with taco.application.app_context():
         maior = db.session.query(db.func.max(Nutriente.id_nutriente)).scalar()
-        # Simula um salto antigo: o próximo deve continuar do maior, sem pular.
+        # Registro inserido à mão com salto: o contador continua dele.
         db.session.add(Nutriente(id_nutriente=maior + 4000, nome_nutriente="Teste salto", unidade_medida="g"))
         db.session.commit()
-        # Vários na mesma gravação recebem números seguidos.
+        # Vários na mesma gravação recebem números seguidos, na ordem em que foram adicionados.
         novos = [Nutriente(nome_nutriente=f"Teste {i}", unidade_medida="g") for i in range(3)]
         db.session.add_all(novos)
         db.session.commit()
         assert [n.id_nutriente for n in novos] == [maior + 4001, maior + 4002, maior + 4003]
-        # Gravação seguinte consulta de novo o maior.
-        outro = Nutriente(nome_nutriente="Teste 4", unidade_medida="g")
-        db.session.add(outro)
-        db.session.commit()
-        assert outro.id_nutriente == maior + 4004
-        # Outra tabela tem o próprio contador (aqui, continua da fonte da TACO).
+        # Outra tabela tem o próprio contador.
         maior_fonte = db.session.query(db.func.max(FonteAlimento.id_fonte)).scalar()
         fonte = FonteAlimento(nome_fonte="Outra fonte")
         db.session.add(fonte)
         db.session.commit()
         assert fonte.id_fonte == maior_fonte + 1
+        # Apagar o de maior número não devolve o número (o contador só cresce).
+        db.session.delete(novos[-1])
+        db.session.commit()
+        outro = Nutriente(nome_nutriente="Teste 4", unidade_medida="g")
+        db.session.add(outro)
+        db.session.commit()
+        assert outro.id_nutriente == maior + 4004
+        assert db.session.get(SequenciaId, "nutriente").ultimo_id == maior + 4004
+
+
+def test_conta_apagada_nao_empresta_o_id_nem_o_token_para_a_conta_nova(client):
+    """Antes, com "maior ID + 1", a conta nova herdava o ID, a foto e o token da conta apagada."""
+    from models import Cliente, CpfRegistro
+
+    id_ana, headers_ana = criar_cliente_logado(client)
+    cliente = db.session.get(Cliente, id_ana)
+    CpfRegistro.query.filter_by(cpf=cliente.cpf).delete()
+    db.session.delete(cliente)
+    db.session.commit()
+    id_carla, _ = criar_cliente_logado(client, cpf=CPF_CARLA, email="carla@example.com", nome="Carla Souza")
+    assert id_carla != id_ana
+    eu = client.get("/auth/me", headers=headers_ana)
+    assert eu.status_code != 200 or eu.json.get("email") != "carla@example.com"

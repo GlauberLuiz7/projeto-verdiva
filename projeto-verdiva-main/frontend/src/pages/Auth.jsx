@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  pedirCodigoCadastro,
   pedirCodigoRecuperacao,
   redefinirSenha,
   registerUser,
@@ -11,6 +12,7 @@ import { Link, useAuth, useNavigation } from '../context.jsx';
 import { LinksLegais } from './Legal.jsx';
 
 const IDADE_MINIMA = 18;
+const ESPERA_REENVIO_SEGUNDOS = 60;
 
 /** Idade completa em anos a partir de "AAAA-MM-DD" (sem passar por fuso horário). */
 function idadeEmAnos(texto) {
@@ -109,15 +111,81 @@ export function Registration() {
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
   const [nutriId, setNutriId] = useState(''); // encontrado pelo CRN (opcional; pode vincular depois no painel)
+  // Confirmação do e-mail: os dados são enviados primeiro para validar e mandar o PIN; a conta só é
+  // criada quando a pessoa digita o código. O formulário fica montado (escondido) para não perder o que
+  // ela digitou se voltar para corrigir.
+  const [etapa, setEtapa] = useState('dados'); // 'dados' | 'codigo'
+  const [pendente, setPendente] = useState(null); // payload validado, aguardando o código
+  const [codigo, setCodigo] = useState('');
+  const [info, setInfo] = useState('');
+  const [espera, setEspera] = useState(0);
+
+  useEffect(() => {
+    if (espera <= 0) return undefined;
+    const id = setTimeout(() => setEspera((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [espera]);
 
   function trocarPapel(novoPapel) {
     setRole(novoPapel);
     setPerfil('');
   }
 
+  async function enviarCodigo(payload) {
+    setError('');
+    setBusy(true);
+    try {
+      const resposta = await pedirCodigoCadastro(payload);
+      setPendente(payload);
+      setInfo(resposta.mensagem);
+      setCodigo('');
+      setEspera(ESPERA_REENVIO_SEGUNDOS);
+      setEtapa('codigo');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function voltarParaDados() {
+    setEtapa('dados');
+    setError('');
+    setInfo('');
+  }
+
+  async function confirmarCodigo(event) {
+    event.preventDefault();
+    const payload = pendente;
+    setError('');
+    setBusy(true);
+    try {
+      await registerUser({ ...payload, codigo });
+      try {
+        // Cadastro concluído: já entra na área da pessoa, sem pedir login de novo.
+        const user = await signIn({ email: payload.email, senha: payload.senha, tipoUsuario: payload.tipo_usuario, rememberMe: false });
+        onAuthenticated(user);
+        return;
+      } catch {
+        // cadastro salvo, mas o login automático falhou: ela entra manualmente
+        setPendente(null);
+        setEtapa('dados');
+        setPerfil('');
+        setNutriId('');
+        document.getElementById('form-cadastro')?.reset();
+        setSuccess(true);
+      }
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     const formElement = event.currentTarget;
+    if (busy) return;
     setError('');
     setSuccess(false);
 
@@ -159,25 +227,7 @@ export function Registration() {
       if (perfil === 'nutricionista') payload.crn = form.get('crn');
     }
 
-    setBusy(true);
-    try {
-      await registerUser(payload);
-      formElement.reset();
-      setPerfil('');
-      setNutriId('');
-      try {
-        // Cadastro concluído: já entra na área da pessoa, sem pedir login de novo.
-        const user = await signIn({ email: payload.email, senha: payload.senha, tipoUsuario: role, rememberMe: false });
-        onAuthenticated(user);
-        return;
-      } catch {
-        setSuccess(true); // cadastro salvo, mas o login automático falhou: ela entra manualmente
-      }
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setBusy(false);
-    }
+    await enviarCodigo(payload);
   }
 
   return (
@@ -191,7 +241,40 @@ export function Registration() {
         <p className="login-hero-foot">Seus dados são protegidos conforme a LGPD.</p>
       </section>
       <section className="login-form-wrap registration-wrap">
-        <form className="login-form registration-form" onSubmit={handleSubmit}>
+        {etapa === 'codigo' && pendente && (
+          <form className="login-form" onSubmit={confirmarCodigo}>
+            <h2>Confirme seu e-mail</h2>
+            <p className="login-sub">
+              Enviamos um código de 6 dígitos para <strong>{pendente.email}</strong> (confira também o spam).
+              Digite-o abaixo para concluir o cadastro.
+            </p>
+            {info && <p className="form-message success" role="status">{info}</p>}
+            <div className="field">
+              <label htmlFor="register-code">Código de 6 dígitos</label>
+              <input
+                id="register-code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                pattern="[0-9]{6}"
+                maxLength="6"
+                value={codigo}
+                onChange={(event) => setCodigo(event.target.value.replace(/\D/g, ''))}
+                autoFocus
+                required
+              />
+            </div>
+            {error && <p className="form-message error" role="alert">{error}</p>}
+            <button className="btn btn-primary" type="submit" disabled={busy || codigo.length !== 6}>{busy ? 'Confirmando…' : 'Confirmar e criar conta'}</button>
+            <p className="login-alt">
+              {espera > 0
+                ? `Reenviar código em ${espera}s`
+                : <button className="text-button" type="button" onClick={() => enviarCodigo(pendente)} disabled={busy}>Reenviar código</button>}
+              {' · '}
+              <button className="text-button" type="button" onClick={voltarParaDados}>Corrigir dados</button>
+            </p>
+          </form>
+        )}
+        <form id="form-cadastro" className="login-form registration-form" onSubmit={handleSubmit} hidden={etapa !== 'dados'}>
           <div className="role-toggle" aria-label="Tipo de cadastro">
             <button type="button" className={role === 'cliente' ? 'active' : ''} onClick={() => trocarPapel('cliente')}>Sou cliente</button>
             <button type="button" className={role === 'nutricionista' ? 'active' : ''} onClick={() => trocarPapel('nutricionista')}>Sou profissional</button>
@@ -258,7 +341,8 @@ export function Registration() {
               Cadastro realizado. <button className="text-button" type="button" onClick={() => navigate('/')}>Entrar agora</button>
             </p>
           )}
-          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Cadastrando…' : 'Criar conta'}</button>
+          <p className="field-hint">Ao continuar, enviaremos um código de 6 dígitos para o seu e-mail para confirmar o cadastro.</p>
+          <button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Enviando código…' : 'Criar conta'}</button>
           <p className="login-alt"><button className="text-button" type="button" onClick={() => navigate('/')}>Voltar para o login</button></p>
         </form>
       </section>
@@ -266,7 +350,6 @@ export function Registration() {
   );
 }
 
-const ESPERA_REENVIO_SEGUNDOS = 60;
 
 /** Recuperação de senha em 3 passos: e-mail -> código recebido -> nova senha. */
 export function PasswordRecovery() {

@@ -145,6 +145,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     existentes e lista os CPFs que já estavam repetidos.
   - `004_alimento_preparo.sql`: aplicada em produção em 16/11/2026. Cria `alimento_preparo` (modo de
     preparo do alimento próprio).
+  - `007_cadastro_codigo_email.sql`: aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, no console.
+    Cria `cadastro_codigo_email` (hash do código/PIN do cadastro). Sem ela ninguém consegue se cadastrar.
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -177,6 +179,18 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   cria a dele em "Esqueci minha senha".
   - **Vínculo com cliente que já tem conta:** o cliente recebe um código por e-mail e o repassa ao
     profissional (autorização dele).
+- **Cadastro confirmado por código (PIN) no e-mail** (cliente e profissional que se cadastram sozinhos):
+  - "Criar conta" manda os dados para `POST /auth/cadastro/<tipo>/codigo`, que valida **tudo** (CPF, e-mail,
+    CRN, idade, aceite) antes de enviar o e-mail; a pessoa digita o código e só então
+    `POST /auth/cadastro/<tipo>` (com `codigo`) cria a conta. Por quê: provar que o e-mail é dela antes de
+    a conta existir, e avisar de CPF/e-mail repetido antes de ela esperar o e-mail.
+  - Código de 6 dígitos, 15 min, 5 tentativas, 1 envio por minuto (429 "Aguarde…") e 5 por hora, preso ao
+    e-mail **e** ao tipo de conta. Guardado só como hash em `cadastro_codigo_email`. Código novo invalida o
+    anterior; só é marcado como usado na mesma transação que cria a conta.
+  - O cliente criado pelo profissional não passa por isso (não tem senha nem faz login antes da recuperação).
+  - **Depende do e-mail (Gmail SMTP) funcionando:** se o envio falhar, ninguém consegue se cadastrar (503).
+  - Nos testes, `CADASTRO_EXIGE_CODIGO = False` no `ConfigTeste` (suíte antiga); os testes do PIN usam
+    `ConfigComCodigo` (igual à produção, onde o padrão é exigir).
 - **Recuperação de senha:** só pede o e-mail e envia um código. Códigos (senha e vínculo) são guardados
   apenas como hash e expiram.
 - **"Meus dados" (`/conta`):** cada um edita os próprios dados (nome, e-mail, telefone, nascimento, CPF;
@@ -362,3 +376,6 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   (`alimento_identificado`, `analise_foto_refeicao`), que a FK RESTRICT do MySQL/TiDB bloqueava (503).
 - 2026-11-30 · (este commit) · Painel inicial do cliente com consultas (avaliações), anamnese, cálculos e as datas;
   `GET /cliente/anamnese` (sem as observações do profissional).
+- 2026-12-04 · (este commit) · Cadastro confirmado por código (PIN) de 6 dígitos no e-mail: tabela
+  `cadastro_codigo_email` (migração 007, 31 tabelas), `POST /auth/cadastro/<tipo>/codigo` e etapa "Confirme seu
+  e-mail" na tela de cadastro. Migração 007 aplicada no TiDB antes do push (31 tabelas).

@@ -12,6 +12,7 @@ from models.meta_hidratacao import META_AGUA_MAXIMA, META_AGUA_MINIMA, MetaHidra
 from models.nutricionista import Nutricionista
 from models.plano import STATUS_PLANO, HistoricoPlanoAlimentar, ItemPlanoAlimentar, PlanoAlimentar
 from models.recuperacao_senha import CodigoRecuperacaoSenha
+from models.verificacao_cadastro import CodigoVerificacaoCadastro
 from models.refeicao import HistoricoAlimentar, ItemRefeicao, Refeicao, ResumoNutricionalRefeicao
 from models.vinculo import CodigoVinculoCliente
 
@@ -26,6 +27,7 @@ __all__ = [
     "CAMPOS_ANAMNESE",
     "Cliente",
     "CodigoRecuperacaoSenha",
+    "CodigoVerificacaoCadastro",
     "CodigoVinculoCliente",
     "Consentimento",
     "CpfRegistro",

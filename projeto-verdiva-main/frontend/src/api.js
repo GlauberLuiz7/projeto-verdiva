@@ -69,6 +69,14 @@ export async function signIn({ email, senha, tipoUsuario, rememberMe }) {
   }
 }
 
+/** Valida os dados do cadastro e envia o código (PIN) de 6 dígitos para o e-mail informado. */
+export function pedirCodigoCadastro(payload) {
+  const route = payload.tipo_usuario === 'cliente' ? 'cliente' : 'nutricionista';
+  const { tipo_usuario: _tipoUsuario, ...userData } = payload;
+  return request(`/auth/cadastro/${route}/codigo`, { method: 'POST', body: userData });
+}
+
+/** Cria a conta; o payload leva `codigo`, o PIN recebido por e-mail. */
 export function registerUser(payload) {
   const route = payload.tipo_usuario === 'cliente' ? 'cliente' : 'nutricionista';
   const { tipo_usuario: _tipoUsuario, ...userData } = payload;

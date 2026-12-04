@@ -20,7 +20,8 @@
 --   * tabela meta_hidratacao (meta diaria de agua do cliente, definida pelo profissional)
 --   * tabela cpf_registro (um CPF por pessoa: cliente OU profissional; ver sql/003_cpf_registro.sql)
 --   * tabela alimento_preparo (modo de preparo do alimento proprio; ver sql/004_alimento_preparo.sql)
---   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003 e 004.
+--   * tabela cadastro_codigo_email (codigo/PIN do e-mail que confirma o cadastro; ver sql/007_cadastro_codigo_email.sql)
+--   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003, 004, 006 e 007.
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -317,6 +318,37 @@ CREATE TABLE `avaliacao_nutricional` (
 LOCK TABLES `avaliacao_nutricional` WRITE;
 /*!40000 ALTER TABLE `avaliacao_nutricional` DISABLE KEYS */;
 /*!40000 ALTER TABLE `avaliacao_nutricional` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `cadastro_codigo_email`
+--
+
+DROP TABLE IF EXISTS `cadastro_codigo_email`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `cadastro_codigo_email` (
+  `id_codigo` bigint NOT NULL AUTO_INCREMENT,
+  `email` varchar(255) NOT NULL,
+  `tipo_usuario` enum('cliente','nutricionista') NOT NULL,
+  `codigo_hash` varchar(255) NOT NULL,
+  `tentativas` smallint unsigned NOT NULL DEFAULT '0',
+  `criado_em` datetime NOT NULL,
+  `expira_em` datetime NOT NULL,
+  `usado_em` datetime DEFAULT NULL,
+  PRIMARY KEY (`id_codigo`),
+  KEY `ix_cadastro_codigo_email_data` (`email`,`tipo_usuario`,`criado_em`),
+  KEY `ix_cadastro_codigo_expiracao` (`expira_em`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `cadastro_codigo_email`
+--
+
+LOCK TABLES `cadastro_codigo_email` WRITE;
+/*!40000 ALTER TABLE `cadastro_codigo_email` DISABLE KEYS */;
+/*!40000 ALTER TABLE `cadastro_codigo_email` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

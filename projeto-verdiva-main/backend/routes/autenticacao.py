@@ -1,7 +1,8 @@
 """Cadastro, login e rotas protegidas para clientes e nutricionistas."""
 
 import re
-from datetime import date
+import secrets
+from datetime import date, datetime, timedelta, timezone
 
 from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import create_access_token, get_jwt, get_jwt_identity, jwt_required
@@ -9,8 +10,10 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from extensions import db
-from models import Cliente, Consentimento, CpfRegistro, Nutricionista
+from models import Cliente, CodigoVerificacaoCadastro, Consentimento, CpfRegistro, Nutricionista
 from routes.comum import buscar_nutricionista
+from services.codigos import codigo_confere, hash_codigo
+from services.email_service import email_configurado, send_email
 from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_em_anos, validar_perfil_profissional
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
@@ -134,44 +137,175 @@ def _senha_confere(hash_salvo, senha):
         return False
 
 
+class _Conflito(Exception):
+    """Cadastro que conflita com uma conta existente (e-mail, CPF, CRN) ou nutricionista inexistente."""
+
+    def __init__(self, mensagem, status=409):
+        super().__init__(mensagem)
+        self.status = status
+
+
+def _preparar_cadastro(tipo, data):
+    """Valida o pedido de cadastro e devolve os campos da conta (senha já em hash).
+
+    Usada para pedir o código (antes de enviar o e-mail) e para criar a conta, então a pessoa
+    descobre um CPF ou e-mail repetido ANTES de receber o código, e não depois de digitá-lo.
+    Levanta ValueError (400) ou _Conflito (409/404).
+    """
+    nome, cpf, nascimento, telefone, email, senha = _dados_comuns(data)
+    if data.get("aceite_termos") is not True:
+        raise ValueError("É necessário aceitar o tratamento de dados pessoais para se cadastrar.")
+    if idade_em_anos(nascimento) < IDADE_MINIMA_CADASTRO:
+        # Menor de idade só entra cadastrado pelo nutricionista (POST /profissional/clientes).
+        raise ValueError(MSG_MENOR_DE_IDADE if tipo == "cliente" else MSG_PROFISSIONAL_MENOR)
+    modelo = Cliente if tipo == "cliente" else Nutricionista
+    if modelo.query.filter_by(email=email).first():
+        raise _Conflito("E-mail já cadastrado.")
+    if cpf_em_uso(cpf):
+        raise _Conflito(MSG_CPF_EM_USO)
+
+    campos = dict(nome=nome, cpf=cpf, data_nascimento=nascimento, telefone=telefone, email=email, senha=senha)
+    if tipo == "cliente":
+        sexo = _texto(data, "sexo", 10)
+        atividade = _texto(data, "atividade", 3)
+        nutricionista_id = data.get("id_nutricionista")
+        if nutricionista_id is not None and (isinstance(nutricionista_id, bool) or not isinstance(nutricionista_id, int)):
+            raise ValueError("id_nutricionista deve ser um inteiro ou nulo.")
+        if nutricionista_id is not None and not buscar_nutricionista(nutricionista_id):
+            raise _Conflito("Nutricionista informado não encontrado.", 404)
+        campos.update(sexo=sexo, atividade=atividade, id_nutricionista=nutricionista_id)
+    else:
+        tipo_profissional, crn = validar_perfil_profissional(data)
+        if crn and Nutricionista.query.filter_by(crn=crn).first():
+            raise _Conflito("CRN já cadastrado.")
+        campos.update(tipo_profissional=tipo_profissional, crn=crn)
+    return campos
+
+
+# ---------------------------------------------------------------- código (PIN) do e-mail no cadastro
+VALIDADE_CODIGO_CADASTRO = timedelta(minutes=15)
+INTERVALO_CODIGOS_CADASTRO = timedelta(seconds=60)
+MAX_CODIGOS_CADASTRO_POR_HORA = 5
+MAX_TENTATIVAS_CODIGO_CADASTRO = 5
+MSG_CODIGO_INVALIDO = "Código inválido ou expirado. Peça um novo código."
+
+
+def _agora_utc():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _exige_codigo():
+    # Desligado só na suíte de testes antiga (ConfigTeste); em produção é sempre exigido.
+    return current_app.config.get("CADASTRO_EXIGE_CODIGO", True)
+
+
+def _codigos_cadastro(email, tipo):
+    return CodigoVerificacaoCadastro.query.filter_by(email=email, tipo_usuario=tipo)
+
+
+def _conferir_codigo_cadastro(email, tipo, codigo):
+    """Confere o código do e-mail. Devolve o registro (a marcar como usado) ou levanta ValueError.
+
+    Um código errado conta tentativa e é gravado na hora (commit), antes de responder 400.
+    """
+    if not isinstance(codigo, str) or not re.fullmatch(r"\d{6}", codigo.strip()):
+        raise ValueError("Digite o código de 6 dígitos enviado para o seu e-mail.")
+    registro = (
+        _codigos_cadastro(email, tipo)
+        .filter(CodigoVerificacaoCadastro.usado_em.is_(None), CodigoVerificacaoCadastro.expira_em > _agora_utc())
+        .order_by(CodigoVerificacaoCadastro.criado_em.desc())
+        .first()
+    )
+    if registro is None or registro.tentativas >= MAX_TENTATIVAS_CODIGO_CADASTRO:
+        raise ValueError(MSG_CODIGO_INVALIDO)
+    if not codigo_confere(registro.codigo_hash, codigo.strip()):
+        registro.tentativas += 1
+        db.session.commit()
+        restantes = MAX_TENTATIVAS_CODIGO_CADASTRO - registro.tentativas
+        if not restantes:
+            raise ValueError("Código incorreto. As tentativas acabaram; peça um novo código.")
+        raise ValueError(f"Código incorreto. Você ainda tem {restantes} tentativa(s).")
+    return registro
+
+
+def _enviar_codigo_cadastro(nome, email, codigo):
+    if not email_configurado():
+        # Só chega aqui com FLASK_DEBUG ligado: permite testar o cadastro sem SMTP.
+        current_app.logger.warning("MAIL_* não configurado. Código de cadastro para %s: %s", email, codigo)
+        return
+    minutos = int(VALIDADE_CODIGO_CADASTRO.total_seconds() // 60)
+    send_email(
+        email,
+        "Verdiva: código para confirmar seu cadastro",
+        f"Olá, {nome}.\n\n"
+        f"Seu código para confirmar o cadastro na Verdiva é: {codigo}\n\n"
+        f"Ele vale por {minutos} minutos e só pode ser usado uma vez.\n"
+        "Se você não pediu este cadastro, ignore este e-mail: nenhuma conta será criada.",
+    )
+
+
+def _pedir_codigo(tipo):
+    try:
+        data = _json_body()
+        campos = _preparar_cadastro(tipo, data)
+    except ValueError as exc:
+        return _erro(str(exc), 400)
+    except _Conflito as exc:
+        return _erro(str(exc), exc.status)
+    if not email_configurado() and not current_app.debug:
+        current_app.logger.error("Pedido de código de cadastro sem MAIL_* configurado")
+        return _erro("O envio de e-mail não está configurado no servidor.", 503)
+
+    email = campos["email"]
+    agora = _agora_utc()
+    recentes = (
+        _codigos_cadastro(email, tipo)
+        .filter(CodigoVerificacaoCadastro.criado_em >= agora - timedelta(hours=1))
+        .order_by(CodigoVerificacaoCadastro.criado_em.desc())
+        .all()
+    )
+    if recentes and recentes[0].criado_em > agora - INTERVALO_CODIGOS_CADASTRO:
+        espera = int((recentes[0].criado_em + INTERVALO_CODIGOS_CADASTRO - agora).total_seconds()) + 1
+        return _erro(f"Aguarde {espera} segundos para pedir outro código.", 429)
+    if len(recentes) >= MAX_CODIGOS_CADASTRO_POR_HORA:
+        return _erro("Muitos códigos pedidos para este e-mail. Tente novamente em 1 hora.", 429)
+
+    # Um código novo invalida os anteriores ainda não usados.
+    _codigos_cadastro(email, tipo).filter(CodigoVerificacaoCadastro.usado_em.is_(None)).update(
+        {CodigoVerificacaoCadastro.usado_em: agora}, synchronize_session=False
+    )
+    codigo = f"{secrets.randbelow(10**6):06d}"
+    db.session.add(
+        CodigoVerificacaoCadastro(
+            email=email,
+            tipo_usuario=tipo,
+            codigo_hash=hash_codigo(codigo),
+            tentativas=0,
+            criado_em=agora,
+            expira_em=agora + VALIDADE_CODIGO_CADASTRO,
+        )
+    )
+    db.session.flush()
+    try:
+        _enviar_codigo_cadastro(campos["nome"], email, codigo)
+    except Exception:  # SMTP fora do ar, senha de app errada etc.
+        # O e-mail não saiu: desfaz o código, que assim não conta no limite de envios.
+        db.session.rollback()
+        current_app.logger.exception("Falha ao enviar o e-mail com o código de cadastro")
+        return _erro("Não foi possível enviar o e-mail agora. Tente novamente em alguns minutos.", 503)
+    db.session.commit()
+    minutos = int(VALIDADE_CODIGO_CADASTRO.total_seconds() // 60)
+    return jsonify(mensagem=f"Enviamos um código de 6 dígitos para {email}. Ele vale por {minutos} minutos."), 200
+
+
 def _cadastrar(tipo):
     try:
         data = _json_body()
-        nome, cpf, nascimento, telefone, email, senha = _dados_comuns(data)
-        if data.get("aceite_termos") is not True:
-            raise ValueError("É necessário aceitar o tratamento de dados pessoais para se cadastrar.")
-        if idade_em_anos(nascimento) < IDADE_MINIMA_CADASTRO:
-            # Menor de idade só entra cadastrado pelo nutricionista (POST /profissional/clientes).
-            raise ValueError(MSG_MENOR_DE_IDADE if tipo == "cliente" else MSG_PROFISSIONAL_MENOR)
+        campos = _preparar_cadastro(tipo, data)
+        registro_codigo = _conferir_codigo_cadastro(campos["email"], tipo, data.get("codigo")) if _exige_codigo() else None
+        cpf = campos["cpf"]
+        campos["senha"] = generate_password_hash(campos["senha"])
         modelo = Cliente if tipo == "cliente" else Nutricionista
-        if modelo.query.filter_by(email=email).first():
-            return _erro("E-mail já cadastrado.", 409)
-        if cpf_em_uso(cpf):
-            return _erro(MSG_CPF_EM_USO, 409)
-
-        campos = dict(
-            nome=nome,
-            cpf=cpf,
-            data_nascimento=nascimento,
-            telefone=telefone,
-            email=email,
-            senha=generate_password_hash(senha),
-        )
-        if tipo == "cliente":
-            sexo = _texto(data, "sexo", 10)
-            atividade = _texto(data, "atividade", 3)
-            nutricionista_id = data.get("id_nutricionista")
-            if nutricionista_id is not None and (isinstance(nutricionista_id, bool) or not isinstance(nutricionista_id, int)):
-                raise ValueError("id_nutricionista deve ser um inteiro ou nulo.")
-            if nutricionista_id is not None and not buscar_nutricionista(nutricionista_id):
-                return _erro("Nutricionista informado não encontrado.", 404)
-            campos.update(sexo=sexo, atividade=atividade, id_nutricionista=nutricionista_id)
-        else:
-            tipo_profissional, crn = validar_perfil_profissional(data)
-            if crn and Nutricionista.query.filter_by(crn=crn).first():
-                return _erro("CRN já cadastrado.", 409)
-            campos.update(tipo_profissional=tipo_profissional, crn=crn)
-
         usuario = modelo(**campos)
         db.session.add(usuario)
         db.session.flush()  # gera o ID para registrar o consentimento na mesma transação
@@ -179,13 +313,17 @@ def _cadastrar(tipo):
         try:
             registrar_cpf(cpf, tipo, novo_id)
         except IntegrityError:
-            db.session.rollback()  # desfaz também a conta recém-inserida
+            db.session.rollback()  # desfaz também a conta recém-inserida (o código continua válido)
             return _erro(MSG_CPF_EM_USO, 409)
         db.session.add(Consentimento(tipo_usuario=tipo, id_usuario=novo_id, versao_termos=VERSAO_TERMOS))
+        if registro_codigo is not None:
+            registro_codigo.usado_em = _agora_utc()  # mesma transação: só vale como usado se a conta for criada
         db.session.commit()
         return jsonify(mensagem="Cadastro realizado.", id=novo_id), 201
     except ValueError as exc:
         return _erro(str(exc), 400)
+    except _Conflito as exc:
+        return _erro(str(exc), exc.status)
     except IntegrityError:
         db.session.rollback()
         current_app.logger.warning("Cadastro recusado por restrição do banco", exc_info=True)
@@ -195,6 +333,27 @@ def _cadastrar(tipo):
         # O motivo real (coluna ausente, banco fora do ar...) aparece no terminal do Flask.
         current_app.logger.exception("Falha ao salvar o cadastro")
         return _erro("Não foi possível salvar o cadastro. Veja o terminal do Flask para o motivo.", 503)
+
+
+@auth_bp.post("/cadastro/cliente/codigo")
+def pedir_codigo_cliente():
+    """Valida os dados do cadastro e envia o código (PIN) de confirmação para o e-mail."""
+    try:
+        return _pedir_codigo("cliente")
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Falha no banco ao pedir o código de cadastro")
+        return _erro("Não foi possível consultar o banco de dados.", 503)
+
+
+@auth_bp.post("/cadastro/nutricionista/codigo")
+def pedir_codigo_nutricionista():
+    try:
+        return _pedir_codigo("nutricionista")
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.exception("Falha no banco ao pedir o código de cadastro")
+        return _erro("Não foi possível consultar o banco de dados.", 503)
 
 
 @auth_bp.post("/cadastro/cliente")

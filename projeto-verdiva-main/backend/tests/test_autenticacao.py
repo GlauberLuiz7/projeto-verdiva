@@ -27,6 +27,8 @@ class ConfigTeste:
     # Com TESTING, o Flask-Mail não envia nada: só registra as mensagens.
     MAIL_SERVER = "localhost"
     MAIL_DEFAULT_SENDER = "nao-responda@verdiva.test"
+    # A maioria dos testes cadastra direto; os testes do código (PIN) usam ConfigComCodigo.
+    CADASTRO_EXIGE_CODIGO = False
 
 
 @pytest.fixture
@@ -1643,3 +1645,165 @@ def test_cliente_do_nutricionista_recebe_codigo_mesmo_com_sou_profissional_marca
     r = client.post("/auth/senha/redefinir", headers={"Authorization": f"Bearer {token}"}, json={"nova_senha": "senha-nova-123"})
     assert r.status_code == 200
     entrar(client, "carla@example.com", "senha-nova-123", "cliente")
+
+
+
+# ---------------------------------------------------------------- cadastro confirmado por código (PIN) no e-mail
+class ConfigComCodigo(ConfigTeste):
+    CADASTRO_EXIGE_CODIGO = True  # igual à produção
+
+
+@pytest.fixture
+def client_pin():
+    app = create_app(ConfigComCodigo)
+    with app.app_context():
+        db.create_all()
+        with app.test_client() as test_client:
+            yield test_client
+        db.session.remove()
+        db.drop_all()
+
+
+def _pedir_pin(client, tipo, dados):
+    with mail.record_messages() as enviados:
+        r = client.post(f"/auth/cadastro/{tipo}/codigo", json=dados)
+    assert r.status_code == 200, r.json
+    assert len(enviados) == 1 and enviados[0].recipients == [dados["email"]]
+    return re.search(r"\b(\d{6})\b", enviados[0].body).group(1)
+
+
+def _envelhecer_codigos(segundos):
+    from models import CodigoVerificacaoCadastro
+
+    for registro in CodigoVerificacaoCadastro.query.all():
+        registro.criado_em -= timedelta(seconds=segundos)
+    db.session.commit()
+
+
+def test_cadastro_exige_codigo_do_email(client_pin):
+    dados = cliente_json()
+    sem_codigo = client_pin.post("/auth/cadastro/cliente", json=dados)
+    assert sem_codigo.status_code == 400 and "código" in sem_codigo.json["erro"]
+    # Sem pedir o código antes, qualquer código é recusado.
+    assert client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": "123456"}).status_code == 400
+
+    codigo = _pedir_pin(client_pin, "cliente", dados)
+    r = client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": codigo})
+    assert r.status_code == 201, r.json
+    entrar(client_pin, dados["email"], dados["senha"], "cliente")
+    # O código vale uma vez só (e a conta já existe).
+    assert client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": codigo}).status_code == 409
+
+
+def test_codigo_do_cadastro_para_profissional(client_pin):
+    dados = nutricionista_json()
+    codigo = _pedir_pin(client_pin, "nutricionista", dados)
+    # Código de profissional não serve para conta de cliente com o mesmo e-mail.
+    cliente = cliente_json(email=dados["email"], cpf=CPF_CARLA)
+    assert client_pin.post("/auth/cadastro/cliente", json={**cliente, "codigo": codigo}).status_code == 400
+    r = client_pin.post("/auth/cadastro/nutricionista", json={**dados, "codigo": codigo})
+    assert r.status_code == 201, r.json
+
+
+def test_codigo_errado_conta_tentativas_e_bloqueia(client_pin):
+    from models import CodigoVerificacaoCadastro
+
+    dados = cliente_json()
+    codigo = _pedir_pin(client_pin, "cliente", dados)
+    errado = "000000" if codigo != "000000" else "111111"
+    for restantes in (4, 3, 2, 1):
+        r = client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": errado})
+        assert r.status_code == 400 and f"{restantes} tentativa" in r.json["erro"]
+    r = client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": errado})
+    assert "acabaram" in r.json["erro"]
+    # Nem o código certo vale depois de esgotar as tentativas.
+    assert client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": codigo}).status_code == 400
+    assert Cliente.query.count() == 0
+    assert CodigoVerificacaoCadastro.query.one().tentativas == 5
+
+
+def test_codigo_novo_invalida_o_anterior_e_limita_envios(client_pin):
+    dados = cliente_json()
+    primeiro = _pedir_pin(client_pin, "cliente", dados)
+    # Pedido logo em seguida: aguarde.
+    r = client_pin.post("/auth/cadastro/cliente/codigo", json=dados)
+    assert r.status_code == 429 and "Aguarde" in r.json["erro"]
+
+    _envelhecer_codigos(61)
+    segundo = _pedir_pin(client_pin, "cliente", dados)
+    if primeiro != segundo:
+        assert client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": primeiro}).status_code == 400
+    for _ in range(3):
+        _envelhecer_codigos(61)
+        _pedir_pin(client_pin, "cliente", dados)
+    _envelhecer_codigos(61)
+    r = client_pin.post("/auth/cadastro/cliente/codigo", json=dados)
+    assert r.status_code == 429 and "1 hora" in r.json["erro"]
+
+
+def test_codigo_expirado_e_recusado(client_pin):
+    from models import CodigoVerificacaoCadastro
+
+    dados = cliente_json()
+    codigo = _pedir_pin(client_pin, "cliente", dados)
+    registro = CodigoVerificacaoCadastro.query.one()
+    registro.expira_em = registro.criado_em - timedelta(seconds=1)
+    db.session.commit()
+    r = client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": codigo})
+    assert r.status_code == 400 and "expirado" in r.json["erro"]
+
+
+def test_pedir_codigo_valida_dados_antes_de_enviar_email(client_pin):
+    from models import CodigoVerificacaoCadastro
+
+    cadastrar_com_pin = cliente_json()
+    codigo = _pedir_pin(client_pin, "cliente", cadastrar_com_pin)
+    assert client_pin.post("/auth/cadastro/cliente", json={**cadastrar_com_pin, "codigo": codigo}).status_code == 201
+
+    with mail.record_messages() as enviados:
+        # CPF já usado, e-mail já usado, CPF inválido e sem aceite: nenhum e-mail sai.
+        r = client_pin.post("/auth/cadastro/nutricionista/codigo", json=nutricionista_json(cpf=CPF_ANA))
+        assert r.status_code == 409 and "CPF" in r.json["erro"]
+        r = client_pin.post("/auth/cadastro/cliente/codigo", json=cliente_json(cpf=CPF_CARLA))
+        assert r.status_code == 409 and "E-mail" in r.json["erro"]
+        assert client_pin.post("/auth/cadastro/cliente/codigo", json=cliente_json(cpf="11111111111", email="n@example.com")).status_code == 400
+        assert client_pin.post("/auth/cadastro/cliente/codigo", json=cliente_json(aceite_termos=False, email="n@example.com", cpf=CPF_CARLA)).status_code == 400
+    assert enviados == []
+    assert CodigoVerificacaoCadastro.query.count() == 1
+
+
+def test_falha_no_email_do_codigo_de_cadastro_nao_salva_codigo(client_pin, monkeypatch):
+    import routes.autenticacao as autenticacao
+    from models import CodigoVerificacaoCadastro
+
+    def smtp_recusa(*_args, **_kwargs):
+        raise RuntimeError("535 Username and Password not accepted")
+
+    monkeypatch.setattr(autenticacao, "send_email", smtp_recusa)
+    for _ in range(2):
+        assert client_pin.post("/auth/cadastro/cliente/codigo", json=cliente_json()).status_code == 503
+    assert CodigoVerificacaoCadastro.query.count() == 0
+    monkeypatch.undo()
+    _pedir_pin(client_pin, "cliente", cliente_json())  # sem esperar 60 s: as falhas não contaram
+
+
+def test_codigo_continua_valido_se_o_cadastro_falhar_depois(client_pin):
+    """Se a conta não é criada (ex.: CPF tomado no meio do caminho), o código não é gasto."""
+    dados = cliente_json()
+    codigo = _pedir_pin(client_pin, "cliente", dados)
+    # Outra pessoa (cadastrada pelo profissional, sem PIN) pega o CPF antes da confirmação.
+    _, headers = criar_nutricionista_logado_pin(client_pin)
+    r = client_pin.post("/profissional/clientes", headers=headers, json=novo_cliente_json(cpf=CPF_ANA, email="outra@example.com"))
+    assert r.status_code == 201, r.json
+    assert client_pin.post("/auth/cadastro/cliente", json={**dados, "codigo": codigo}).status_code == 409
+    from models import CodigoVerificacaoCadastro
+
+    assert CodigoVerificacaoCadastro.query.filter_by(email=dados["email"]).one().usado_em is None
+
+
+def criar_nutricionista_logado_pin(client):
+    dados = nutricionista_json()
+    codigo = _pedir_pin(client, "nutricionista", dados)
+    r = client.post("/auth/cadastro/nutricionista", json={**dados, "codigo": codigo})
+    assert r.status_code == 201, r.json
+    return r.json["id"], entrar(client, dados["email"], dados["senha"], "nutricionista")

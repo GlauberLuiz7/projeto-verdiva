@@ -160,6 +160,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     antes ou depois do push). Banco passa a 30 tabelas. Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, pelo Navicat.
   - `012_bloqueio_login.sql`: cria `bloqueio_login` (limite de tentativas de login). Sem ela o login funciona, mas sem
     limite (fica no log). 31 tabelas. Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
+  - `013_telefone_exterior.sql`: `telefone` de `cliente` e `nutricionista` passa de `varchar(14)` para `varchar(16)`
+    (telefone de outro país com `+` e até 15 dígitos). Só aumenta a coluna. Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -197,12 +199,18 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     sim. Testado com concorrência real no MySQL.
   - Vale no cadastro, no "Cadastrar cliente" do profissional e na troca de CPF em "Meus dados".
   - Mensagem: "Este CPF já está cadastrado na Verdiva (como cliente ou profissional)."
-- **Telefone:** só brasileiro, guardado **só com dígitos** (DDD + número: 10 dígitos fixo, 11 celular), como o
-  CPF. A tela mostra e digita com máscara `+55 (11) 91234-5678` (`formatarTelefone`/`CAMPO_TELEFONE` em
-  `components.jsx`; letras são descartadas). A API (`normalizar_telefone` em `validators.py`) aceita a máscara,
-  tira o `+55` e recusa letras, DDD com 0, celular sem 9 e tamanho errado. Vale no cadastro, em "Meus dados" e no
-  "Cadastrar cliente". Telefones antigos fora do padrão aparecem como estão até a pessoa editar. Sem migração
-  (a coluna `varchar(14)` comporta).
+- **Telefone com país** (seletor com bandeira desde 04/12/2026, `CampoTelefone` em `components.jsx`): começa no
+  Brasil; a lista `PAISES_TELEFONE` tem ~50 países (Américas, Europa, lusófonos e outros).
+  - **Brasil:** guardado **só com dígitos** (DDD + número: 10 fixo, 11 celular), como antes; a tela mostra
+    `(11) 91234-5678` ao lado de 🇧🇷 +55. A API (`normalizar_telefone` em `validators.py`) aceita a máscara, tira o
+    `+55` e recusa letras, DDD com 0, celular sem 9 e tamanho errado.
+  - **Outro país:** guardado como `+` + código + número (`+351912345678`), padrão E.164: 8 a 15 dígitos, sem regra
+    por país. Colar um número com `+código` troca o país sozinho. Exibição: `mostrarTelefone` → "🇵🇹 +351 912345678".
+  - Coluna `telefone` passou a `varchar(16)` (migração 013). Telefones antigos fora do padrão aparecem como estão.
+  - **Bandeiras no Windows:** o Windows não desenha bandeiras em emoji; a fonte "Twemoji Country Flags" (Twemoji ©
+    Twitter, CC-BY 4.0, via `country-flag-emoji-polyfill`) fica em `frontend/public/fonts/` e só é baixada quando
+    aparece uma bandeira (`unicode-range`). Sem biblioteca nova no JS.
+  - Vale no cadastro, em "Meus dados" e no "Cadastrar cliente".
 - **O cliente escolhe o nutricionista só pelo CRN, sem lista pública.**
   - No cadastro, o CRN é opcional ("informe depois, no painel"). No painel: Vincular, Trocar e Remover
     vínculo.
@@ -477,5 +485,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-12-04 · `f43ec47` · "Excluir minha conta" em "Meus dados" (senha + EXCLUIR): cliente apaga tudo;
   profissional só sem clientes nem histórico em clientes. Remove do schema as 4 tabelas sem uso
   (migração 011, 30 tabelas).
-- 2026-12-04 · (este commit) · Limite de tentativas de login (5 por e-mail / 20 por IP em 15 min → 15 min de bloqueio;
+- 2026-12-04 · `e2968ee` · Limite de tentativas de login (5 por e-mail / 20 por IP em 15 min → 15 min de bloqueio;
   redefinir a senha desbloqueia): tabela `bloqueio_login` (migração 012, 31 tabelas). Migrações 011 e 012 aplicadas no TiDB pelo Glauber.
+- 2026-12-04 · (este commit) · Telefone com seletor de país (bandeira + código, Brasil por padrão); exterior guardado
+  como `+código+número` (migração 013, coluna `varchar(16)`); fonte de bandeiras para o Windows.

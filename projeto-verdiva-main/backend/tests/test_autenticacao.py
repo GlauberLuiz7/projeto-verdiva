@@ -2030,7 +2030,7 @@ def test_telefone_so_numeros_com_ddd_e_guardado_sem_mascara(client):
     id_fixo = cadastrar(client, "nutricionista", nutricionista_json(telefone="(21) 3123-4567"))
     assert db.session.get(Nutricionista, id_fixo).telefone == "2131234567"
 
-    for invalido in ("1199999999a", "abc", "119123456", "01912345678", "11812345678", "+1 212 555 1234", "", None):
+    for invalido in ("1199999999a", "abc", "119123456", "01912345678", "11812345678", "+55 11 1234", "", None):
         r = client.post("/auth/cadastro/cliente", json=cliente_json(cpf=CPF_CARLA, email="c@example.com", telefone=invalido))
         assert r.status_code == 400 and "elefone" in r.json["erro"], invalido
 
@@ -2043,6 +2043,22 @@ def test_telefone_so_numeros_com_ddd_e_guardado_sem_mascara(client):
     r = client.post("/profissional/clientes", headers=headers_nutri, json=novo_cliente_json(telefone="telefone"))
     assert r.status_code == 400
 
+
+
+def test_telefone_de_outro_pais_com_codigo_do_pais(client):
+    # Outro país: "+" + código + número (só dígitos); o Brasil continua sem o +55.
+    id_cliente = cadastrar(client, "cliente", cliente_json(telefone="+351 912 345 678"))
+    assert db.session.get(Cliente, id_cliente).telefone == "+351912345678"
+    headers = entrar(client, "ana@example.com", "uma-senha-segura", "cliente")
+    assert client.patch("/conta", headers=headers, json={"telefone": "+1 (415) 555-2671"}).status_code == 200
+    assert client.get("/conta", headers=headers).json["telefone"] == "+14155552671"
+    assert client.patch("/conta", headers=headers, json={"telefone": "+123456789012345"}).status_code == 200  # 15 dígitos
+    assert len(db.session.get(Cliente, id_cliente).telefone) == 16
+    for invalido in ("+351 91a 345", "+0 123 456 789", "+1234567", "+1234567890123456", "+", "+ 55"):
+        r = client.patch("/conta", headers=headers, json={"telefone": invalido})
+        assert r.status_code == 400 and "código do país" in r.json["erro"], invalido
+    # +55 segue as regras do Brasil.
+    assert client.patch("/conta", headers=headers, json={"telefone": "+55 11 1234"}).status_code == 400
 
 def test_ids_em_sequencia_sem_os_saltos_do_tidb(taco):
     """A aplicação numera em sequência (no TiDB o AUTO_INCREMENT pula de 4000 em 4000)."""

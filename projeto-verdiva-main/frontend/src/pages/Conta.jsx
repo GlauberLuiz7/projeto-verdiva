@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { clearAccessToken, excluirMinhaConta, obterMinhaConta, removerMinhaFoto, salvarMinhaConta, salvarMinhaFoto } from '../api.js';
-import { Avatar, CAMPO_TELEFONE, digitosTelefone, ErrorMessage, formatarCpf, formatarTelefone, Loading, mostrarTelefone } from '../components.jsx';
+import { Avatar, CampoTelefone, ErrorMessage, formatarCpf, Loading } from '../components.jsx';
 import { useAuth } from '../context.jsx';
 import { EditorFoto } from '../EditorFoto.jsx';
 import { useCarregar } from '../hooks.js';
@@ -83,7 +83,7 @@ function formularioDe(conta) {
   return {
     nome: conta.nome ?? '',
     email: conta.email ?? '',
-    telefone: mostrarTelefone(conta.telefone),
+    telefone: conta.telefone ?? '',
     data_nascimento: conta.data_nascimento ?? '',
     sexo: conta.sexo ?? '',
     atividade: conta.atividade ?? '',
@@ -134,7 +134,7 @@ function MeusDados() {
     const dados = {
       nome: form.nome,
       email: form.email,
-      telefone: digitosTelefone(form.telefone),
+      telefone: form.telefone,
       data_nascimento: form.data_nascimento,
       cpf: form.cpf.replace(/\D/g, ''), // só os 11 dígitos (a máscara fica só na tela)
     };
@@ -173,7 +173,7 @@ function MeusDados() {
         <div className="form-grid">
           <div className="field full"><label htmlFor="conta-nome">Nome completo</label><input id="conta-nome" maxLength="100" autoComplete="name" required value={form.nome} onChange={alterar('nome')} /></div>
           <div className="field"><label htmlFor="conta-email">E-mail (usado para entrar)</label><input id="conta-email" type="email" maxLength="255" autoComplete="email" required value={form.email} onChange={alterar('email')} /></div>
-          <div className="field"><label htmlFor="conta-telefone">Telefone</label><input id="conta-telefone" {...CAMPO_TELEFONE} autoComplete="tel" required value={form.telefone} onChange={(event) => { setSucesso(''); setForm((atual) => ({ ...atual, telefone: formatarTelefone(event.target.value) })); }} /></div>
+          <div className="field"><label htmlFor="conta-telefone">Telefone</label><CampoTelefone id="conta-telefone" value={form.telefone} onChange={(telefone) => { setSucesso(''); setForm((atual) => ({ ...atual, telefone })); }} /></div>
           <div className="field"><label htmlFor="conta-nascimento">Data de nascimento</label><input id="conta-nascimento" type="date" lang="pt-BR" required value={form.data_nascimento} onChange={alterar('data_nascimento')} /></div>
           <div className="field"><label htmlFor="conta-cpf">CPF</label><input id="conta-cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" title="Informe os 11 dígitos do CPF" maxLength="14" required value={form.cpf} onChange={(event) => { setSucesso(''); setForm((atual) => ({ ...atual, cpf: formatarCpf(event.target.value) })); }} /></div>
           {ehCliente && (

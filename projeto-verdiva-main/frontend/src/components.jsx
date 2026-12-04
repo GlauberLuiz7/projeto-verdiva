@@ -192,21 +192,132 @@ export function formatarTelefone(valor) {
   return texto;
 }
 
-/** Telefone salvo (só dígitos) para exibir; texto antigo fora do padrão aparece como está. */
-export function mostrarTelefone(valor) {
-  const d = String(valor ?? '').replace(/\D/g, '');
-  return /^\d{10,11}$/.test(d) && d === String(valor) ? formatarTelefone(d) : (valor ?? '');
+/* ---------- telefone com país (bandeira + código) ----------
+ * Valor enviado à API e guardado: Brasil = só DDD + número ("11912345678", como sempre);
+ * outro país = "+" + código + número ("+351912345678"). A API valida (validators.normalizar_telefone).
+ * As bandeiras são emojis; no Windows aparecem pela fonte "Twemoji Country Flags" (css/style.css).
+ */
+export const PAISES_TELEFONE = [
+  ['BR', 'Brasil', '55'], ['PT', 'Portugal', '351'], ['US', 'Estados Unidos', '1'], ['CA', 'Canadá', '1'],
+  ['AR', 'Argentina', '54'], ['UY', 'Uruguai', '598'], ['PY', 'Paraguai', '595'], ['CL', 'Chile', '56'],
+  ['BO', 'Bolívia', '591'], ['PE', 'Peru', '51'], ['CO', 'Colômbia', '57'], ['VE', 'Venezuela', '58'],
+  ['EC', 'Equador', '593'], ['GY', 'Guiana', '592'], ['SR', 'Suriname', '597'], ['MX', 'México', '52'],
+  ['CR', 'Costa Rica', '506'], ['PA', 'Panamá', '507'], ['CU', 'Cuba', '53'], ['GT', 'Guatemala', '502'],
+  ['HN', 'Honduras', '504'], ['SV', 'El Salvador', '503'], ['NI', 'Nicarágua', '505'],
+  ['ES', 'Espanha', '34'], ['FR', 'França', '33'], ['IT', 'Itália', '39'], ['DE', 'Alemanha', '49'],
+  ['GB', 'Reino Unido', '44'], ['IE', 'Irlanda', '353'], ['NL', 'Países Baixos', '31'], ['BE', 'Bélgica', '32'],
+  ['CH', 'Suíça', '41'], ['AT', 'Áustria', '43'], ['PL', 'Polônia', '48'], ['SE', 'Suécia', '46'],
+  ['NO', 'Noruega', '47'], ['DK', 'Dinamarca', '45'], ['FI', 'Finlândia', '358'], ['RU', 'Rússia', '7'],
+  ['AO', 'Angola', '244'], ['MZ', 'Moçambique', '258'], ['CV', 'Cabo Verde', '238'], ['ZA', 'África do Sul', '27'],
+  ['IL', 'Israel', '972'], ['AE', 'Emirados Árabes', '971'], ['IN', 'Índia', '91'], ['CN', 'China', '86'],
+  ['JP', 'Japão', '81'], ['KR', 'Coreia do Sul', '82'], ['AU', 'Austrália', '61'], ['NZ', 'Nova Zelândia', '64'],
+].map(([sigla, nome, codigo]) => ({ sigla, nome, codigo }));
+
+const BRASIL = PAISES_TELEFONE[0];
+const MAX_DIGITOS_E164 = 15;
+
+/** Bandeira em emoji a partir da sigla do país (BR -> 🇧🇷). */
+export function bandeira(sigla) {
+  return String.fromCodePoint(...[...sigla].map((letra) => 0x1f1e6 + letra.charCodeAt(0) - 65));
 }
 
-/** Atributos do campo de telefone com máscara (só aceita números). */
-export const CAMPO_TELEFONE = {
-  type: 'tel',
-  inputMode: 'numeric',
-  maxLength: 19,
-  placeholder: '+55 (11) 91234-5678',
-  pattern: '\\+55 \\([1-9]{2}\\) [0-9]{4,5}-[0-9]{4}',
-  title: 'DDD + número, só com números. Ex.: +55 (11) 91234-5678',
-};
+/** Separa um telefone salvo (ou digitado com "+") em { pais, numero (só dígitos, sem o código) }. */
+export function separarTelefone(valor) {
+  const texto = String(valor ?? '').trim();
+  if (texto.startsWith('+') && !texto.startsWith('+55')) {
+    const digitos = texto.replace(/\D/g, '');
+    // Código mais longo primeiro: "+351…" é Portugal, não "+35…".
+    const pais = [...PAISES_TELEFONE].sort((a, b) => b.codigo.length - a.codigo.length)
+      .find((p) => digitos.startsWith(p.codigo));
+    if (pais) return { pais, numero: digitos.slice(pais.codigo.length) };
+  }
+  return { pais: BRASIL, numero: digitosTelefone(texto) };
+}
+
+/** Valor para a API a partir do país e dos dígitos digitados. */
+export function juntarTelefone(pais, numero) {
+  const digitos = String(numero ?? '').replace(/\D/g, '');
+  if (!digitos) return '';
+  return pais.codigo === '55' ? digitos.slice(0, 11) : `+${pais.codigo}${digitos}`;
+}
+
+/** Telefone salvo para exibir: Brasil com máscara; exterior com bandeira e código; texto antigo como está. */
+export function mostrarTelefone(valor) {
+  const texto = String(valor ?? '');
+  if (texto.startsWith('+')) {
+    const { pais, numero } = separarTelefone(texto);
+    return pais.codigo !== '55' ? `${bandeira(pais.sigla)} +${pais.codigo} ${numero}` : texto;
+  }
+  const d = texto.replace(/\D/g, '');
+  return /^\d{10,11}$/.test(d) && d === texto ? formatarTelefone(d) : (valor ?? '');
+}
+
+/** Máscara do número do Brasil sem o +55 (o país fica no seletor): (11) 91234-5678. */
+function mascaraBrasil(digitos) {
+  return formatarTelefone(digitos).replace(/^\+55 /, '');
+}
+
+/**
+ * Campo de telefone com seletor de país (bandeira + código). Começa no Brasil.
+ * Controlado: value/onChange com o valor da API. Em formulário com FormData: passe `name`, e um campo
+ * escondido com esse nome leva o valor da API.
+ */
+export function CampoTelefone({ id, name, value, defaultValue, onChange, required = true, autoComplete = 'tel' }) {
+  const [interno, setInterno] = useState(() => separarTelefone(value ?? defaultValue));
+  const atual = value !== undefined && juntarTelefone(interno.pais, interno.numero) !== value ? separarTelefone(value) : interno;
+  const { pais, numero } = atual;
+  const ehBrasil = pais.codigo === '55';
+  const maximo = ehBrasil ? 11 : MAX_DIGITOS_E164 - pais.codigo.length;
+
+  function atualizar(novoPais, novoNumero) {
+    const proximo = { pais: novoPais, numero: novoNumero };
+    setInterno(proximo);
+    onChange?.(juntarTelefone(novoPais, novoNumero));
+  }
+
+  function digitar(event) {
+    const texto = event.target.value;
+    // Colou um número com "+código": troca o país sozinho.
+    if (texto.trim().startsWith('+')) {
+      const separado = separarTelefone(texto);
+      atualizar(separado.pais, separado.numero.slice(0, separado.pais.codigo === '55' ? 11 : MAX_DIGITOS_E164 - separado.pais.codigo.length));
+      return;
+    }
+    atualizar(pais, texto.replace(/\D/g, '').slice(0, maximo));
+  }
+
+  return (
+    <div className="campo-telefone">
+      <div className="telefone-pais">
+        <span className="telefone-pais-rotulo" aria-hidden="true">
+          <span className="bandeira">{bandeira(pais.sigla)}</span> +{pais.codigo}
+        </span>
+        <select
+          aria-label="País do telefone"
+          value={pais.sigla}
+          onChange={(event) => atualizar(PAISES_TELEFONE.find((p) => p.sigla === event.target.value), numero)}
+        >
+          {PAISES_TELEFONE.map((p) => (
+            <option key={p.sigla} value={p.sigla}>{bandeira(p.sigla)} {p.nome} (+{p.codigo})</option>
+          ))}
+        </select>
+      </div>
+      <input
+        id={id}
+        type="tel"
+        inputMode="numeric"
+        autoComplete={autoComplete}
+        required={required}
+        placeholder={ehBrasil ? '(11) 91234-5678' : 'Número com código de área'}
+        pattern={ehBrasil ? '\\([1-9]{2}\\) [0-9]{4,5}-[0-9]{4}' : `[0-9 ]{${Math.max(1, 8 - pais.codigo.length)},${maximo}}`}
+        title={ehBrasil ? 'DDD + número, só com números. Ex.: (11) 91234-5678' : 'Só números, sem o código do país.'}
+        value={ehBrasil ? mascaraBrasil(numero) : numero}
+        onChange={digitar}
+      />
+      {name && <input type="hidden" name={name} value={juntarTelefone(pais, numero)} />}
+    </div>
+  );
+}
 
 export function formatarCpf(valor) {
   const digitos = valor.replace(/\D/g, '').slice(0, 11);

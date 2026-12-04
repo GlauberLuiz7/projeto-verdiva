@@ -46,18 +46,29 @@ _CRN_RE = re.compile(r"^CRN[\s-]*(\d{1,2})[\s/.\-]*(\d{2,7})(?:[\s/.\-]*([A-Z]{1
 
 
 MSG_TELEFONE = "Telefone inválido. Informe DDD + número, só com números: (11) 91234-5678 ou (11) 3123-4567."
+MSG_TELEFONE_EXTERIOR = "Telefone inválido. Informe o código do país e o número, só com números (até 15 dígitos no total)."
 
 
 def normalizar_telefone(texto):
-    """Telefone brasileiro guardado só com dígitos: DDD + número (10 ou 11 dígitos).
+    """Telefone guardado só com dígitos. Brasil: DDD + número (10 ou 11 dígitos), sem o +55.
 
-    Aceita a máscara do site ("+55 (11) 91234-5678"): tira espaços, parênteses, hífen e o +55.
-    Qualquer letra ou outro símbolo é recusado. Celular (11 dígitos) começa com 9 depois do DDD;
+    Outro país: "+" + código do país + número (padrão internacional E.164: 8 a 15 dígitos), ex.: "+351912345678".
+    Assim os telefones brasileiros já cadastrados continuam iguais.
+
+    Aceita a máscara do site ("+55 (11) 91234-5678"): tira espaços, parênteses e hífen.
+    Qualquer letra ou outro símbolo é recusado. No Brasil, celular (11 dígitos) começa com 9 depois do DDD;
     fixo (10 dígitos) começa com 2 a 5. DDD de 11 a 99, sem zero.
     """
     if not isinstance(texto, str) or not texto.strip():
         raise ValueError("Campo obrigatório ou inválido: telefone.")
     valor = texto.strip()
+    if valor.startswith("+") and not valor.startswith("+55"):
+        if re.search(r"[^\d\s().-]", valor[1:]):
+            raise ValueError(MSG_TELEFONE_EXTERIOR)
+        digitos = re.sub(r"\D", "", valor[1:])
+        if not re.fullmatch(r"[1-9]\d{7,14}", digitos):
+            raise ValueError(MSG_TELEFONE_EXTERIOR)
+        return "+" + digitos
     if valor.startswith("+55"):
         valor = valor[3:]
     if re.search(r"[^\d\s().-]", valor):

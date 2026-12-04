@@ -61,3 +61,9 @@ Por padrão o frontend chama `/api`. Para outro ambiente, copie `.env.example` p
 ```powershell
 npm run build
 ```
+
+## Créditos
+
+- Bandeiras do seletor de país do telefone: fonte "Twemoji Country Flags" (`public/fonts/TwemojiCountryFlags.woff2`),
+  do pacote `country-flag-emoji-polyfill` (MIT, TalkJS), com desenhos do [Twemoji](https://github.com/twitter/twemoji)
+  © Twitter, licença [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/).

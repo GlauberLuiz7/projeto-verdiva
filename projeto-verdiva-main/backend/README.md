@@ -31,6 +31,7 @@ Em um banco com dados, **nunca** importe o `verdiva.sql` (ele tem `DROP TABLE`).
 | `sql/010_sequencia_id.sql` | Cria `sequencia_id` (último ID entregue em cada tabela; só cresce, então um ID apagado nunca volta). **Rode antes de publicar** o contador: sem a tabela, nenhum registro novo é gravado (503). |
 | `sql/011_remove_tabelas_sem_uso.sql` | Apaga 4 tabelas que o site nunca usou (`consulta`, `acompanhamento_nutricional`, `objetivo_nutricional`, `restricao_alimentar`). Rode o passo 1 (contagens) e só siga se forem todas 0. O banco fica com 30 tabelas. |
 | `sql/012_bloqueio_login.sql` | Cria `bloqueio_login` (tentativas de login erradas por e-mail e por IP, guardados só como hash). Sem ela o login funciona, mas sem limite. |
+| `sql/013_telefone_exterior.sql` | `telefone` de `cliente` e `nutricionista` de `varchar(14)` para `varchar(16)` (telefone de outro país: `+` + até 15 dígitos). **Rode antes de publicar.** |
 
 **Rode a 003 antes de publicar a API que usa `cpf_registro`**: sem a tabela, os cadastros novos respondem 503.
 

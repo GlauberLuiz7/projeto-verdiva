@@ -67,6 +67,19 @@
   .field input:focus{outline:none;border-color:var(--mid-green);box-shadow:0 0 0 3px rgba(60,107,79,.12);}
   .field select{width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:6px;font-size:14px;font-family:var(--font-body);background:#fff;color:var(--text);}
   .field select:focus{outline:none;border-color:var(--mid-green);box-shadow:0 0 0 3px rgba(60,107,79,.12);}
+  /* Telefone com país: bandeira + código à esquerda; o <select> fica invisível por cima (abre a lista nativa).
+     Bandeiras pela fonte "Twemoji Country Flags" (Twemoji © Twitter, CC-BY 4.0), porque o Windows não desenha
+     bandeiras em emoji. Só é baixada quando aparece uma bandeira (unicode-range). */
+  @font-face{font-family:"Twemoji Country Flags";src:url('/fonts/TwemojiCountryFlags.woff2') format('woff2');font-display:swap;
+    unicode-range:U+1F1E6-1F1FF,U+1F3F4,U+E0062-E0063,U+E0065,U+E0067,U+E006C,U+E006E,U+E0073-E0074,U+E0077,U+E007F;}
+  .bandeira,.telefone-pais select,.tabela-telefone{font-family:"Twemoji Country Flags",var(--font-body);}
+  .campo-telefone{display:flex;gap:8px;}
+  .campo-telefone>input{flex:1;min-width:0;}
+  .telefone-pais{position:relative;flex:0 0 auto;display:flex;align-items:center;padding:0 10px 0 12px;border:1px solid var(--border);border-radius:6px;background:#fff;font-size:14px;color:var(--text);}
+  .telefone-pais:focus-within{border-color:var(--mid-green);box-shadow:0 0 0 3px rgba(60,107,79,.12);}
+  .telefone-pais-rotulo{white-space:nowrap;pointer-events:none;}
+  .telefone-pais-rotulo::after{content:"▾";margin-left:6px;color:var(--text-muted);font-size:12px;}
+  .field .telefone-pais select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0;border:0;font-size:16px;}
   .field-row{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:24px;}
   .field-row a{color:var(--mid-green);text-decoration:none;font-weight:600;}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;padding:12px 20px;font-size:14px;font-weight:600;border:1px solid transparent;transition:filter .12s ease, background .12s ease;}
@@ -446,6 +459,7 @@
     .legal-toc ol{columns:1;}
     /* iPhone dá zoom ao tocar em campos com texto menor que 16px. */
     input,select,textarea,.search{font-size:16px;}
+    .field .campo-telefone input,.telefone-pais{font-size:16px;}
   }
 
   @media (max-width:520px){

@@ -534,3 +534,21 @@
     .resumo-anamnese{grid-template-columns:1fr;}
     .linha-tempo li{grid-template-columns:1fr;gap:2px;}
   }
+
+  /* ---------- metas nutricionais do plano ---------- */
+  .metas-campos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;}
+  .meta-percentual{display:block;margin-top:4px;font-size:12.5px;color:var(--text-muted);}
+  .metas-titulo{font-family:var(--font-body);font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);margin:0 0 10px;}
+  .metas-comparativo{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 20px;}
+  .meta-linha{font-size:14px;}
+  .meta-linha-topo{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+  .meta-rotulo{font-weight:600;color:var(--dark-1);}
+  .meta-valores{font-variant-numeric:tabular-nums;}
+  .meta-barra{height:8px;border-radius:999px;background:var(--sage-light);margin:6px 0 4px;overflow:hidden;}
+  .meta-barra span{display:block;height:100%;border-radius:inherit;background:var(--gold);}
+  .meta-ok .meta-barra span{background:#2E7D4F;}
+  .meta-acima .meta-barra span{background:var(--danger);}
+  .meta-situacao{font-size:12.5px;color:var(--text-muted);}
+  .meta-acima .meta-situacao{color:var(--danger);}
+  @media (max-width:900px){ .metas-campos{grid-template-columns:repeat(3,minmax(0,1fr));} }
+  @media (max-width:640px){ .metas-campos{grid-template-columns:repeat(2,minmax(0,1fr));} }

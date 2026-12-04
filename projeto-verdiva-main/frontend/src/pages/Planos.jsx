@@ -24,6 +24,14 @@ const STATUS = {
 };
 const ALTERACOES = { CRIACAO: 'Criado', EDICAO: 'Editado', ATIVACAO: 'Ativado', CONCLUSAO: 'Concluído', CANCELAMENTO: 'Cancelado' };
 const REFEICOES_PADRAO = [['Café da manhã', '07:00'], ['Almoço', '12:00'], ['Lanche da tarde', '16:00'], ['Jantar', '19:30']];
+// Metas do dia: [chave da API, rótulo, unidade, kcal por grama (para a % das calorias)].
+const METAS = [
+  ['calorias', 'Calorias', 'kcal', null],
+  ['proteinas_g', 'Proteínas', 'g', 4],
+  ['carboidratos_g', 'Carboidratos', 'g', 4],
+  ['gorduras_g', 'Gorduras', 'g', 9],
+  ['fibras_g', 'Fibras', 'g', null],
+];
 export const NOMES_REFEICOES = ['Café da manhã', 'Lanche da manhã', 'Almoço', 'Lanche da tarde', 'Jantar', 'Ceia'];
 
 export function StatusPlano({ status }) {
@@ -39,6 +47,42 @@ function hoje() {
 function quantidadeTexto(item) {
   if (item.unidade_medida === 'medida' && item.medida) return `${formatar(item.quantidade, 2)} × ${item.medida}`;
   return `${formatar(item.quantidade)} g`;
+}
+
+function numeroMeta(texto) {
+  if (texto === '' || texto == null) return null;
+  const n = Number(String(texto).replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Planejado × meta de cada nutriente com meta: barra, valores e quanto falta ou passou. */
+function ComparativoMetas({ metas, total }) {
+  const linhas = METAS.filter(([chave]) => metas?.[chave] != null);
+  if (!linhas.length) return null;
+  return (
+    <div className="metas-comparativo">
+      {linhas.map(([chave, rotulo, unidade]) => {
+        const meta = Number(metas[chave]);
+        const feito = total[chave] ?? 0;
+        const proporcao = meta ? feito / meta : 0;
+        const situacao = proporcao > 1.1 ? 'acima' : proporcao >= 0.9 ? 'ok' : 'abaixo';
+        const diferenca = Math.abs(meta - feito);
+        const casas = unidade === 'kcal' ? 0 : 1;
+        return (
+          <div className={`meta-linha meta-${situacao}`} key={chave}>
+            <div className="meta-linha-topo">
+              <span className="meta-rotulo">{rotulo}</span>
+              <span className="meta-valores">{formatar(feito, casas)} / {formatar(meta, casas)} {unidade}</span>
+            </div>
+            <div className="meta-barra" aria-hidden="true"><span style={{ width: `${Math.min(100, proporcao * 100)}%` }} /></div>
+            <span className="meta-situacao">
+              {situacao === 'ok' ? 'Dentro da meta (±10%)' : situacao === 'acima' ? `${formatar(diferenca, casas)} ${unidade} acima` : `Faltam ${formatar(diferenca, casas)} ${unidade}`}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Plano somente leitura (profissional e cliente). */
@@ -60,6 +104,12 @@ export function PlanoVisualizacao({ plano }) {
           <div className="stat-card"><div className="n">{formatar(plano.total_dia.proteinas_g, 0)} g</div><div className="l">Proteínas</div></div>
           <div className="stat-card"><div className="n">{formatar(plano.total_dia.carboidratos_g, 0)} g · {formatar(plano.total_dia.gorduras_g, 0)} g</div><div className="l">Carboidratos · Gorduras</div></div>
         </div>
+        {plano.metas && (
+          <div style={{ marginTop: 20 }}>
+            <h4 className="metas-titulo">Metas do dia × planejado</h4>
+            <ComparativoMetas metas={plano.metas} total={plano.total_dia} />
+          </div>
+        )}
         {(plano.objetivo || plano.orientacoes) && (
           <div className="kv-grid" style={{ marginTop: 20 }}>
             {plano.objetivo && <div className="kv"><div className="k">Objetivo</div><div className="v" style={{ whiteSpace: 'pre-line' }}>{plano.objetivo}</div></div>}
@@ -117,6 +167,7 @@ function PlanoEditor({ idCliente, plano, onSalvo, onCancelar }) {
     objetivo: plano?.objetivo ?? '',
     orientacoes: plano?.orientacoes ?? '',
   });
+  const [metas, setMetas] = useState(() => Object.fromEntries(METAS.map(([chave]) => [chave, plano?.metas?.[chave] != null ? String(plano.metas[chave]).replace('.', ',') : ''])));
   const [refeicoes, setRefeicoes] = useState(plano ? null : REFEICOES_PADRAO.map(([n, h]) => novaRefeicao(n, h)));
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -145,8 +196,12 @@ function PlanoEditor({ idCliente, plano, onSalvo, onCancelar }) {
     if (!preenchidas.length) return setErro('Adicione ao menos um alimento em alguma refeição.');
     if (preenchidas.some((r) => !r.nome.trim())) return setErro('Toda refeição com alimentos precisa de um nome.');
     if (preenchidas.some((r) => r.itens.some((i) => calcularItem(i).gramas == null))) return setErro('Informe a quantidade de todos os alimentos.');
+    const invalida = METAS.find(([chave]) => metas[chave].trim() && numeroMeta(metas[chave]) == null);
+    if (invalida) return setErro(`Meta inválida: ${invalida[1]}. Use um número maior que 0 ou deixe em branco.`);
+    const metasApi = Object.fromEntries(METAS.map(([chave]) => [chave, numeroMeta(metas[chave])]));
     const dados = {
       ...cabecalho,
+      metas: Object.values(metasApi).some((v) => v != null) ? metasApi : null,
       data_fim: cabecalho.data_fim || null,
       itens: preenchidas.flatMap((r) => r.itens.map((i) => itemParaApi(i, {
         nome_refeicao: r.nome.trim(), horario: r.horario || null, orientacao: i.orientacao || null,
@@ -171,6 +226,7 @@ function PlanoEditor({ idCliente, plano, onSalvo, onCancelar }) {
 
   if (!refeicoes) return <section className="panel"><Loading>Carregando o plano…</Loading></section>;
   const totalDia = somar(refeicoes.flatMap((r) => r.itens.map((i) => calcularItem(i).nutrientes)));
+  const metasNumero = Object.fromEntries(METAS.map(([chave]) => [chave, numeroMeta(metas[chave])]));
 
   return (
     <form onSubmit={(event) => { event.preventDefault(); salvar(false); }}>
@@ -182,6 +238,25 @@ function PlanoEditor({ idCliente, plano, onSalvo, onCancelar }) {
           <div className="field"><label htmlFor="plano-fim">Fim (opcional)</label><input id="plano-fim" type="date" value={cabecalho.data_fim} onChange={(event) => setCabecalho({ ...cabecalho, data_fim: event.target.value })} /></div>
           <div className="field"><label htmlFor="plano-objetivo">Objetivo (opcional)</label><textarea id="plano-objetivo" rows={3} maxLength="5000" value={cabecalho.objetivo} onChange={(event) => setCabecalho({ ...cabecalho, objetivo: event.target.value })} /></div>
           <div className="field"><label htmlFor="plano-orientacoes">Orientações nutricionais (opcional)</label><textarea id="plano-orientacoes" rows={3} maxLength="5000" placeholder="Ex.: beber 2 L de água por dia" value={cabecalho.orientacoes} onChange={(event) => setCabecalho({ ...cabecalho, orientacoes: event.target.value })} /></div>
+        </div>
+      </section>
+
+      <section className="panel" style={{ marginTop: 16 }}>
+        <div className="panel-head"><h3>Metas do dia <span className="date">(opcional)</span></h3></div>
+        <p className="notice" style={{ marginTop: 0 }}>Defina as metas antes de montar as refeições: o total do plano é comparado com elas enquanto você adiciona os alimentos.</p>
+        <div className="metas-campos">
+          {METAS.map(([chave, rotulo, unidade, kcalPorGrama]) => {
+            const valor = metasNumero[chave];
+            const percentual = kcalPorGrama && valor && metasNumero.calorias ? Math.round((valor * kcalPorGrama * 100) / metasNumero.calorias) : null;
+            return (
+              <div className="field" key={chave}>
+                <label htmlFor={`meta-${chave}`}>{rotulo} ({unidade})</label>
+                <input id={`meta-${chave}`} inputMode="decimal" maxLength="7" placeholder={chave === 'calorias' ? 'Ex.: 1800' : ''} value={metas[chave]}
+                  onChange={(event) => setMetas({ ...metas, [chave]: event.target.value.replace(/[^\d.,]/g, '') })} />
+                {percentual != null && <span className="meta-percentual">{percentual}% das calorias</span>}
+              </div>
+            );
+          })}
         </div>
       </section>
 
@@ -206,6 +281,12 @@ function PlanoEditor({ idCliente, plano, onSalvo, onCancelar }) {
           );
         })}
         <button className="btn btn-outline btn-inline" type="button" onClick={() => setRefeicoes((lista) => [...lista, novaRefeicao()])}>+ Adicionar refeição</button>
+        {Object.values(metasNumero).some((v) => v != null) && (
+          <div style={{ marginTop: 20 }}>
+            <h4 className="metas-titulo">Planejado × metas do dia</h4>
+            <ComparativoMetas metas={metasNumero} total={totalDia} />
+          </div>
+        )}
         <p className="notice">Sem a medida caseira que você precisa? Cadastre em <Link to="/profissional/alimentos">Alimentos</Link> (ex.: “1 concha média = 140 g”) e ela aparece aqui.</p>
         <ErrorMessage>{erro}</ErrorMessage>
         <div className="form-actions">

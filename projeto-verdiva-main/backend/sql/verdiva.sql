@@ -22,7 +22,8 @@
 --   * tabela alimento_preparo (modo de preparo do alimento proprio; ver sql/004_alimento_preparo.sql)
 --   * tabela cadastro_codigo_email (codigo/PIN do e-mail que confirma o cadastro; ver sql/007_cadastro_codigo_email.sql)
 --   * tabela foto_refeicao (foto da refeicao por IA que o cliente enviou ao nutricionista; ver sql/008_foto_refeicao.sql)
---   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003, 004, 006, 007 e 008.
+--   * tabela plano_meta_nutricional (metas de kcal e macronutrientes do plano; ver sql/009_plano_meta_nutricional.sql)
+--   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003, 004, 006, 007, 008 e 009.
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -896,6 +897,35 @@ CREATE TABLE `plano_alimentar` (
 LOCK TABLES `plano_alimentar` WRITE;
 /*!40000 ALTER TABLE `plano_alimentar` DISABLE KEYS */;
 /*!40000 ALTER TABLE `plano_alimentar` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `plano_meta_nutricional`
+--
+
+DROP TABLE IF EXISTS `plano_meta_nutricional`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `plano_meta_nutricional` (
+  `id_plano` int NOT NULL,
+  `calorias` decimal(7,1) DEFAULT NULL,
+  `proteinas_g` decimal(6,1) DEFAULT NULL,
+  `carboidratos_g` decimal(6,1) DEFAULT NULL,
+  `gorduras_g` decimal(6,1) DEFAULT NULL,
+  `fibras_g` decimal(6,1) DEFAULT NULL,
+  `atualizado_em` datetime NOT NULL,
+  PRIMARY KEY (`id_plano`),
+  CONSTRAINT `fk_meta_nutricional_plano` FOREIGN KEY (`id_plano`) REFERENCES `plano_alimentar` (`id_plano`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `plano_meta_nutricional`
+--
+
+LOCK TABLES `plano_meta_nutricional` WRITE;
+/*!40000 ALTER TABLE `plano_meta_nutricional` DISABLE KEYS */;
+/*!40000 ALTER TABLE `plano_meta_nutricional` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

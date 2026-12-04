@@ -11,7 +11,7 @@ from models.foto_perfil import FotoPerfil
 from models.foto_refeicao import FotoRefeicao
 from models.meta_hidratacao import META_AGUA_MAXIMA, META_AGUA_MINIMA, MetaHidratacao
 from models.nutricionista import Nutricionista
-from models.plano import STATUS_PLANO, HistoricoPlanoAlimentar, ItemPlanoAlimentar, PlanoAlimentar
+from models.plano import METAS_PLANO, STATUS_PLANO, HistoricoPlanoAlimentar, ItemPlanoAlimentar, MetaNutricionalPlano, PlanoAlimentar
 from models.recuperacao_senha import CodigoRecuperacaoSenha
 from models.verificacao_cadastro import CodigoVerificacaoCadastro
 from models.refeicao import HistoricoAlimentar, ItemRefeicao, Refeicao, ResumoNutricionalRefeicao
@@ -38,6 +38,8 @@ __all__ = [
     "HistoricoAlimentar",
     "HistoricoPlanoAlimentar",
     "ItemPlanoAlimentar",
+    "METAS_PLANO",
+    "MetaNutricionalPlano",
     "ItemRefeicao",
     "LIMITES_AVALIACAO",
     "LIMITES_MEDIDA",

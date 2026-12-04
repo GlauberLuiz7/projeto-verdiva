@@ -819,6 +819,54 @@ def test_plano_alimentar_completo_com_historico_e_visao_do_cliente(taco):
     assert taco.get(url_plano, headers=headers_outro).status_code == 404
 
 
+def test_plano_com_metas_nutricionais(taco):
+    from models import MetaNutricionalPlano
+
+    id_nutri, headers = criar_nutricionista_logado(taco)
+    id_cliente, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    [arroz] = achar(taco, headers, "arroz integral cozido")
+    itens = [{"nome_refeicao": "Almoço", "id_alimento": arroz["id"], "quantidade": 100}]
+    url = f"/profissional/clientes/{id_cliente}/planos"
+
+    # Sem metas: campo null (planos antigos continuam iguais).
+    sem = taco.post(url, headers=headers, json={"nome_plano": "Sem metas", "itens": itens})
+    assert sem.status_code == 201 and sem.json["metas"] is None
+
+    metas = {"calorias": 1800, "proteinas_g": "90,5", "carboidratos_g": 225, "gorduras_g": "", "fibras_g": None}
+    criado = taco.post(url, headers=headers, json={"nome_plano": "Com metas", "itens": itens, "metas": metas, "ativar": True})
+    assert criado.status_code == 201, criado.json
+    assert criado.json["metas"] == {"calorias": 1800.0, "proteinas_g": 90.5, "carboidratos_g": 225.0,
+                                    "gorduras_g": None, "fibras_g": None}
+    id_plano = criado.json["id"]
+
+    # O cliente vê as metas do plano ativo.
+    assert taco.get("/cliente/plano", headers=headers_cliente).json["plano"]["metas"]["calorias"] == 1800.0
+
+    # Valores inválidos: 400 com o nome do nutriente; nada muda.
+    url_plano = f"/profissional/planos/{id_plano}"
+    for errado, trecho in [({"calorias": -5}, "Calorias"), ({"proteinas_g": "abc"}, "Proteínas"),
+                           ({"gorduras_g": 5000}, "Gorduras"), ({"fibras_g": True}, "Fibras")]:
+        resposta = taco.put(url_plano, headers=headers, json={"nome_plano": "X", "itens": itens, "metas": errado})
+        assert resposta.status_code == 400 and trecho in resposta.json["erro"], resposta.json
+    assert taco.put(url_plano, headers=headers, json={"nome_plano": "X", "itens": itens, "metas": [1]}).status_code == 400
+
+    # Editar sem a chave "metas" mantém as atuais; com valores, troca; null remove.
+    mantido = taco.put(url_plano, headers=headers, json={"nome_plano": "Com metas", "itens": itens})
+    assert mantido.json["metas"]["calorias"] == 1800.0
+    trocado = taco.put(url_plano, headers=headers, json={"nome_plano": "Com metas", "itens": itens,
+                                                         "metas": {"calorias": 2000, "gorduras_g": 60}})
+    assert trocado.json["metas"] == {"calorias": 2000.0, "proteinas_g": None, "carboidratos_g": None,
+                                     "gorduras_g": 60.0, "fibras_g": None}
+    removido = taco.put(url_plano, headers=headers, json={"nome_plano": "Com metas", "itens": itens, "metas": None})
+    assert removido.json["metas"] is None and MetaNutricionalPlano.query.count() == 0
+    vazio = taco.put(url_plano, headers=headers, json={"nome_plano": "Com metas", "itens": itens, "metas": {"calorias": ""}})
+    assert vazio.json["metas"] is None
+
+    # Outro profissional não lê nem altera.
+    _, headers_outro = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    assert taco.put(url_plano, headers=headers_outro, json={"nome_plano": "X", "itens": itens, "metas": metas}).status_code == 404
+
+
 def test_cliente_registra_refeicao_e_profissional_acompanha(taco):
     from models import HistoricoAlimentar, ResumoNutricionalRefeicao
 

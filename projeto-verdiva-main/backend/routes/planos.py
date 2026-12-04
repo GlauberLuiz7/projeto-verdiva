@@ -4,18 +4,21 @@ RN03: só o profissional responsável (o vinculado ao cliente) cria ou altera pl
 Cada alteração fica em historico_plano_alimentar. Um cliente tem no máximo um plano ATIVO.
 """
 
-from datetime import date, time
+from datetime import date, datetime, time, timezone
+from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, g, jsonify
 
 from extensions import db
 from models import (
+    METAS_PLANO,
     STATUS_PLANO,
     Alimento,
     Cliente,
     HistoricoPlanoAlimentar,
     ItemPlanoAlimentar,
     MedidaCaseira,
+    MetaNutricionalPlano,
     Nutricionista,
     PlanoAlimentar,
 )
@@ -143,6 +146,60 @@ def _cabecalho(data):
     )
 
 
+def _metas(data):
+    """Metas diárias do corpo da requisição: {"calorias": 1800, "proteinas_g": 90, ...}.
+
+    Devolve None quando a chave "metas" não veio (na edição, mantém as atuais), {} para remover
+    e, senão, o dict com cada meta (Decimal ou None). Campo vazio = sem meta para aquele nutriente.
+    """
+    if "metas" not in data:
+        return None
+    metas = data.get("metas")
+    if metas is None:
+        return {}
+    if not isinstance(metas, dict):
+        raise ValueError("metas deve ser um objeto JSON.")
+    resultado = {}
+    for chave, (rotulo, maximo) in METAS_PLANO.items():
+        valor = metas.get(chave)
+        if valor is None or (isinstance(valor, str) and not valor.strip()):
+            continue
+        if isinstance(valor, bool):
+            raise ValueError(f"Meta inválida: {rotulo}.")
+        try:
+            numero = Decimal(str(valor).strip().replace(",", "."))
+        except InvalidOperation as exc:
+            raise ValueError(f"Meta inválida: {rotulo}. Use só números.") from exc
+        if not numero.is_finite() or numero <= 0 or numero > maximo:
+            raise ValueError(f"Meta inválida: {rotulo}. Informe um valor maior que 0 e até {maximo}.")
+        resultado[chave] = numero.quantize(Decimal("0.1"))
+    return resultado
+
+
+def _gravar_metas(plano, metas):
+    """Grava (ou apaga, se vazias) as metas do plano. None = não mexe."""
+    if metas is None:
+        return
+    atual = db.session.get(MetaNutricionalPlano, plano.id_plano)
+    if not metas:
+        if atual is not None:
+            db.session.delete(atual)
+        return
+    if atual is None:
+        atual = MetaNutricionalPlano(id_plano=plano.id_plano)
+        db.session.add(atual)
+    for chave in METAS_PLANO:
+        setattr(atual, chave, metas.get(chave))
+    atual.atualizado_em = datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _metas_dict(plano):
+    meta = db.session.get(MetaNutricionalPlano, plano.id_plano)
+    if meta is None:
+        return None
+    return {chave: float(getattr(meta, chave)) if getattr(meta, chave) is not None else None for chave in METAS_PLANO}
+
+
 def _registrar(plano, tipo, descricao=None):
     db.session.add(HistoricoPlanoAlimentar(id_plano=plano.id_plano, id_nutricionista=g.usuario_id,
                                            tipo_alteracao=tipo, descricao=descricao))
@@ -198,6 +255,7 @@ def plano_dict(plano, completo=True):
         profissional=autor.nome if autor else None,
         total_dia=nutricao.somar(r["total"] for r in refeicoes),
         total_itens=len(itens),
+        metas=_metas_dict(plano),
     )
     if completo:
         historico = (
@@ -275,6 +333,7 @@ def criar_plano(id_cliente):
     try:
         data = json_body()
         cabecalho = _cabecalho(data)
+        metas = _metas(data)
         itens = validar_itens(data.get("itens"), _campos_item_plano)
     except ValueError as exc:
         return erro(str(exc), 400)
@@ -282,6 +341,7 @@ def criar_plano(id_cliente):
     db.session.add(plano)
     db.session.flush()
     _gravar_itens(plano, itens)
+    _gravar_metas(plano, metas)
     _registrar(plano, "CRIACAO", f"{len(itens)} alimento(s).")
     if data.get("ativar") is True:
         _ativar(plano)
@@ -311,12 +371,14 @@ def editar_plano(id_plano):
     try:
         data = json_body()
         cabecalho = _cabecalho(data)
+        metas = _metas(data)
         itens = validar_itens(data.get("itens"), _campos_item_plano)
     except ValueError as exc:
         return erro(str(exc), 400)
     for campo, valor in cabecalho.items():
         setattr(plano, campo, valor)
     _gravar_itens(plano, itens)
+    _gravar_metas(plano, metas)
     _registrar(plano, "EDICAO", f"Plano salvo com {len(itens)} alimento(s).")
     db.session.commit()
     return jsonify(plano_dict(plano)), 200

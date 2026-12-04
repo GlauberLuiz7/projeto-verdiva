@@ -150,6 +150,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - `008_foto_refeicao.sql`: cria `foto_refeicao` (foto da refeição por IA enviada ao nutricionista, FK com
     ON DELETE CASCADE para `refeicao`). Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
     Sem ela o diário responde 503.
+  - `009_plano_meta_nutricional.sql`: cria `plano_meta_nutricional` (metas do plano, FK ON DELETE CASCADE para
+    `plano_alimentar`). Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, pelo Navicat, antes do push.
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -224,6 +226,14 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Os valores vêm da TACO, em gramas ou em medida caseira. Não dá para registrar refeição no futuro.
 - **Plano alimentar:** só o profissional responsável cria ou altera (RN03). Status: rascunho, ativo,
   concluído ou cancelado; o cliente vê o plano ativo.
+  - **Metas do dia (opcionais):** antes das refeições, o editor tem "Metas do dia": kcal, proteínas, carboidratos,
+    gorduras e fibras (g). Mostra a % das calorias de cada macro (4/4/9 kcal/g) e, enquanto o plano é montado,
+    "Planejado × metas" com barra (verde = ±10%, dourado = abaixo, vermelho = acima). O detalhe do plano (e o
+    cliente) também mostram o comparativo.
+  - API: `metas` no POST/PUT do plano (`{"calorias": 1800, "proteinas_g": 90, ...}`, vazio = sem meta daquele
+    nutriente). Sem a chave `metas` na edição, mantém as atuais; `null` ou tudo vazio remove. Limites em
+    `METAS_PLANO` (`models/plano.py`). Tabela separada (`plano_meta_nutricional`) pelo mesmo motivo do
+    `alimento_preparo`.
 - **Minha evolução:** histórico de avaliações (sem as observações internas do profissional) e um
   **gráfico SVG próprio**.
   - O gráfico mostra uma medida por vez (peso, IMC, % gordura, massa magra, circunferências), com eixo
@@ -402,3 +412,5 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   refeição" no diário do cliente e do profissional; Política de Privacidade `2026-12-v3`. Migração 008 aplicada no TiDB.
 - 2026-12-04 · (este commit) · Telefone com máscara `+55 (DDD) 91234-5678`, só números, guardado só com dígitos e
   validado na API (cadastro, "Meus dados" e cadastro de cliente pelo profissional).
+- 2026-12-04 · (este commit) · Metas nutricionais do plano (kcal, proteínas, carboidratos, gorduras, fibras) definidas
+  antes das refeições, com comparativo planejado × meta: tabela `plano_meta_nutricional` (migração 009, 33 tabelas).

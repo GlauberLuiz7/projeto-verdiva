@@ -8,8 +8,8 @@ import { Link } from '../context.jsx';
  * endereço, foro e encarregado (DPO) e peça revisão de um advogado.
  * Ao mudar o texto, atualize VERSAO_TERMOS aqui E em backend/routes/autenticacao.py (ficam iguais).
  */
-export const VERSAO_TERMOS = '2026-11-v2';
-const ATUALIZADO_EM = '30 de novembro de 2026';
+export const VERSAO_TERMOS = '2026-12-v3';
+const ATUALIZADO_EM = '4 de dezembro de 2026';
 
 export const DADOS_EMPRESA = {
   marca: 'Verdiva',
@@ -95,7 +95,7 @@ const SECOES_TERMOS = [
   </>],
   ['clientes', 'Regras para clientes', <>
     <ul>
-      <li>Ao se vincular a um profissional, você autoriza que ele veja e registre informações do seu acompanhamento (dados cadastrais, anamnese, avaliações, plano alimentar, refeições registradas e foto de perfil).</li>
+      <li>Ao se vincular a um profissional, você autoriza que ele veja e registre informações do seu acompanhamento (dados cadastrais, anamnese, avaliações, plano alimentar, refeições registradas, as fotos de refeição que você escolher enviar e foto de perfil).</li>
       <li>Você pode trocar ou remover o profissional vinculado a qualquer momento no seu painel.</li>
       <li>Somente o profissional responsável pode alterar o seu plano alimentar e as orientações nutricionais.</li>
       <li>Em caso de sintomas, mal-estar ou dúvidas de saúde, procure um profissional de saúde. A plataforma não é um serviço de emergência.</li>
@@ -174,7 +174,7 @@ const SECOES_PRIVACIDADE = [
           <tr><td>Cadastro e conta</td><td>Nome, CPF, data de nascimento, telefone, e-mail, senha (guardada de forma criptografada) e foto de perfil</td><td>Clientes e profissionais</td></tr>
           <tr><td>Dados profissionais</td><td>Tipo de perfil (estudante ou nutricionista) e número do CRN</td><td>Profissionais</td></tr>
           <tr><td>Dados de saúde (sensíveis)</td><td>Sexo, prática de atividade física, anamnese (histórico de saúde, medicamentos, hábitos, sono, intestino), peso, altura, medidas e composição corporal</td><td>Clientes</td></tr>
-          <tr><td>Alimentação</td><td>Plano alimentar, metas (como a de água), refeições registradas (inclusive por foto, sem guardar a imagem) e valores nutricionais calculados</td><td>Clientes</td></tr>
+          <tr><td>Alimentação</td><td>Plano alimentar, metas (como a de água), refeições registradas (inclusive por foto; a imagem só é guardada se você a enviar ao seu nutricionista) e valores nutricionais calculados</td><td>Clientes</td></tr>
           <tr><td>Consentimento</td><td>Data, hora e versão dos termos aceitos</td><td>Clientes e profissionais</td></tr>
           <tr><td>Dados técnicos</td><td>Registros de acesso (como endereço IP, data e hora), exigidos pelo Marco Civil da Internet, e dados necessários para manter sua sessão</td><td>Todos</td></tr>
         </tbody>
@@ -237,7 +237,8 @@ const SECOES_PRIVACIDADE = [
     <p>A plataforma é destinada a maiores de 18 anos. Dados de crianças e adolescentes só podem ser tratados com o consentimento específico de um dos pais ou responsável legal e no melhor interesse do menor (art. 14 da LGPD).</p>
   </>],
   ['ia', 'Inteligência artificial', <>
-    <p>Ao usar <strong>“Registrar por foto”</strong>, a foto da refeição é reduzida no seu aparelho e enviada ao serviço de inteligência artificial <strong>Gemini, do Google</strong>, só para identificar os alimentos e estimar as quantidades. A {E.marca} <strong>não guarda a foto</strong>: guarda apenas a lista de alimentos reconhecidos, a confiança da estimativa e o que você confirmou ou removeu.</p>
+    <p>Ao usar <strong>“Registrar por foto”</strong>, a foto da refeição é reduzida no seu aparelho e enviada ao serviço de inteligência artificial <strong>Gemini, do Google</strong>, só para identificar os alimentos e estimar as quantidades. A {E.marca} guarda a lista de alimentos reconhecidos, a confiança da estimativa e o que você confirmou ou removeu.</p>
+    <p><strong>Envio da foto ao nutricionista:</strong> na revisão aparece a opção “Enviar esta foto ao meu nutricionista”, que vem marcada e você pode desmarcar a cada refeição. Marcada, uma versão reduzida da foto fica guardada junto com a refeição e só você e o nutricionista vinculado a você podem vê-la, para ele avaliar o que você comeu. Desmarcada, a foto não é guardada. Ao apagar a refeição, a foto é apagada junto.</p>
     <p>Os nutrientes não vêm da IA: cada alimento é ligado à Tabela TACO (ou aos alimentos do seu nutricionista) e calculado pela nossa base. Os resultados são <strong>estimativas</strong>, que você revisa antes de salvar e que ficam marcadas para o seu nutricionista. Não há decisões automatizadas sobre você.</p>
     <p>O Google pode processar a foto fora do Brasil (veja “Transferência internacional”). Evite fotografar pessoas, documentos ou outras informações além da refeição.</p>
   </>],

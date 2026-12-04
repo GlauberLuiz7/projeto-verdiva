@@ -19,7 +19,7 @@ from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_e
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 # Versão do texto de consentimento aceito no cadastro. Mude ao alterar a política de privacidade.
-VERSAO_TERMOS = "2026-11-v2"  # igual a VERSAO_TERMOS em frontend/src/pages/Legal.jsx
+VERSAO_TERMOS = "2026-12-v3"  # igual a VERSAO_TERMOS em frontend/src/pages/Legal.jsx
 
 
 def _erro(mensagem, status):

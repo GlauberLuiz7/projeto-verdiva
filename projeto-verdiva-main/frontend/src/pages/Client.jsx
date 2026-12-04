@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apagarRefeicao, listarMinhasAvaliacoes, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
+import { apagarRefeicao, listarMinhasAvaliacoes, obterFotoMinhaRefeicao, obterMeuDiario, obterMeuPlano, vincularNutricionista } from '../api.js';
 import { Avatar, BotaoMenu, BotaoSair, Brand, BuscaCrn, EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { Link, useAuth } from '../context.jsx';
 import { useCarregar } from '../hooks.js';
@@ -231,6 +231,7 @@ export function ClientMeals({ current }) {
       <DiarioView
         carregar={obterMeuDiario}
         onApagar={apagarRefeicao}
+        carregarFoto={obterFotoMinhaRefeicao}
         foco={foco}
         vazio="Use o formulário acima para registrar o que você comeu."
       />

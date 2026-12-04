@@ -13,7 +13,7 @@ class AnaliseFotoRefeicao(db.Model):
 
     id_analise = db.Column(db.Integer, primary_key=True)
     id_refeicao = db.Column(db.Integer, db.ForeignKey("refeicao.id_refeicao"), nullable=False)
-    # A foto não é guardada (LGPD): a coluna obrigatória recebe só esta marcação.
+    # "foto_refeicao" se o cliente enviou a foto ao nutricionista; senão "(foto não armazenada)".
     caminho_imagem = db.Column(db.String(500), nullable=False)
     status_analise = db.Column(db.String(12), nullable=False, default="CONCLUIDA")  # PENDENTE|PROCESSANDO|CONCLUIDA|ERRO
     resultado_analise = db.Column(db.JSON)

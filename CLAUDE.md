@@ -147,6 +147,9 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     preparo do alimento próprio).
   - `007_cadastro_codigo_email.sql`: aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, no console.
     Cria `cadastro_codigo_email` (hash do código/PIN do cadastro). Sem ela ninguém consegue se cadastrar.
+  - `008_foto_refeicao.sql`: cria `foto_refeicao` (foto da refeição por IA enviada ao nutricionista, FK com
+    ON DELETE CASCADE para `refeicao`). Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
+    Sem ela o diário responde 503.
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -258,8 +261,17 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Ao salvar: `origem_calculo = INTELIGENCIA_ARTIFICIAL`, uma linha em `analise_foto_refeicao` (JSON da
     IA e confiança média) e linhas em `alimento_identificado` com CONFIRMADO ou REJEITADO. O selo
     "Estimativa por IA (foto)" aparece no diário do cliente e do nutricionista.
-  - **A foto não é guardada** (LGPD). A Política de Privacidade (versão `2026-11-v2`) explica o envio ao
-    Google.
+  - **Foto para o nutricionista (04/12/2026):** na revisão aparece "Enviar esta foto ao meu nutricionista",
+    **já marcada** e desmarcável a cada refeição (decisão do Glauber). Marcada, o navegador manda uma versão
+    menor (1024 px, JPEG) junto com a refeição e ela fica em `foto_refeicao` (JPEG de até 1 MB, assinatura
+    conferida; só aceita em refeição com `analise_ia`). Desmarcada, a foto não é guardada.
+    - O diário traz só `tem_foto`; a imagem vem sob demanda ("Ver foto da refeição") por
+      `GET /cliente/refeicoes/<id>/foto` e `GET /profissional/clientes/<id>/refeicoes/<id>/foto` (só o
+      nutricionista vinculado; outro recebe 404).
+    - Apagar a refeição apaga a foto. `analise_foto_refeicao.caminho_imagem` = `foto_refeicao` ou
+      `(foto não armazenada)`.
+    - Por quê a caixa por refeição: a política anterior (v2) prometia não guardar a foto; a autorização na
+      hora vale também para quem aceitou a v2, sem precisar de fluxo de re-aceite. Política agora `2026-12-v3`.
   - Sem `GEMINI_API_KEY`, a análise responde 503 com mensagem clara e o resto do site segue normal.
     Chamada por REST (urllib), sem biblioteca nova. Tempo-limite de 20 s por modelo e 45 s no total.
   - **Modelos:** o `gemini-2.5-flash` não está mais disponível para chaves novas (404); o padrão passou a
@@ -307,7 +319,7 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 
 - **IA de foto — próximos passos:**
   - **Funcionando no site publicado** (30/11/2026), testada pelo Glauber: `GEMINI_API_KEY` na Vercel e modelo lite primeiro.
-  - Hoje o profissional **vê** o selo, mas ainda não **edita** a refeição do cliente.
+  - Hoje o profissional **vê** o selo e a foto (se o cliente enviou), mas ainda não **edita** nem comenta a refeição.
   - Não há limite de análises por cliente (custo/cota do Gemini).
 - **E-mail (código de recuperação e de vínculo):** em 30/11 a senha de app nos `.env` locais ainda era
   recusada pelo Gmail (535). Conferir se a da Vercel funciona.
@@ -379,3 +391,6 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-12-04 · (este commit) · Cadastro confirmado por código (PIN) de 6 dígitos no e-mail: tabela
   `cadastro_codigo_email` (migração 007, 31 tabelas), `POST /auth/cadastro/<tipo>/codigo` e etapa "Confirme seu
   e-mail" na tela de cadastro. Migração 007 aplicada no TiDB antes do push (31 tabelas).
+- 2026-12-04 · (este commit) · Foto da refeição por IA fica para o nutricionista avaliar, com autorização do
+  cliente em cada refeição (caixa já marcada): tabela `foto_refeicao` (migração 008, 32 tabelas), "Ver foto da
+  refeição" no diário do cliente e do profissional; Política de Privacidade `2026-12-v3`. Migração 008 aplicada no TiDB.

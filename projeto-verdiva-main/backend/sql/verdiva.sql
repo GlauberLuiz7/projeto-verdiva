@@ -21,7 +21,8 @@
 --   * tabela cpf_registro (um CPF por pessoa: cliente OU profissional; ver sql/003_cpf_registro.sql)
 --   * tabela alimento_preparo (modo de preparo do alimento proprio; ver sql/004_alimento_preparo.sql)
 --   * tabela cadastro_codigo_email (codigo/PIN do e-mail que confirma o cadastro; ver sql/007_cadastro_codigo_email.sql)
---   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003, 004, 006 e 007.
+--   * tabela foto_refeicao (foto da refeicao por IA que o cliente enviou ao nutricionista; ver sql/008_foto_refeicao.sql)
+--   PARA BANCO JA EXISTENTE use as migracoes incrementais sql/002_*.sql, 003, 004, 006, 007 e 008.
 -- ATENCAO: este arquivo tem DROP TABLE: importar APAGA os dados das tabelas.
 
 /*!40101 SET @OLD_CHARACTER_SET_CLIENT=@@CHARACTER_SET_CLIENT */;
@@ -522,6 +523,31 @@ CREATE TABLE `foto_perfil` (
 LOCK TABLES `foto_perfil` WRITE;
 /*!40000 ALTER TABLE `foto_perfil` DISABLE KEYS */;
 /*!40000 ALTER TABLE `foto_perfil` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+-- Table structure for table `foto_refeicao`
+--
+
+DROP TABLE IF EXISTS `foto_refeicao`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `foto_refeicao` (
+  `id_refeicao` int NOT NULL,
+  `imagem` mediumblob NOT NULL,
+  `criado_em` datetime NOT NULL,
+  PRIMARY KEY (`id_refeicao`),
+  CONSTRAINT `fk_foto_refeicao_refeicao` FOREIGN KEY (`id_refeicao`) REFERENCES `refeicao` (`id_refeicao`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `foto_refeicao`
+--
+
+LOCK TABLES `foto_refeicao` WRITE;
+/*!40000 ALTER TABLE `foto_refeicao` DISABLE KEYS */;
+/*!40000 ALTER TABLE `foto_refeicao` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

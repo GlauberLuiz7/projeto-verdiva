@@ -2,15 +2,16 @@ import { useRef, useState } from 'react';
 import { analisarFotoRefeicao } from './api.js';
 
 const LADO_MAXIMO = 1280; // px: suficiente para a IA reconhecer o prato e leve para enviar
+const LADO_GUARDADO = 1024; // px: foto que fica para o nutricionista (menor, ocupa pouco no banco)
 const LIMITE_ARQUIVO_MB = 20;
 
 /** Reduz a foto no navegador (JPEG) antes de enviar: mais rápido e dentro do limite da Vercel. */
-function reduzirFoto(arquivo) {
+function reduzirFoto(arquivo, lado = LADO_MAXIMO, qualidade = 0.82) {
   return new Promise((resolver, rejeitar) => {
-    const url = URL.createObjectURL(arquivo);
+    const url = typeof arquivo === 'string' ? null : URL.createObjectURL(arquivo);
     const img = new Image();
     img.onload = () => {
-      const escala = Math.min(1, LADO_MAXIMO / Math.max(img.naturalWidth, img.naturalHeight));
+      const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(img.naturalWidth * escala);
       canvas.height = Math.round(img.naturalHeight * escala);
@@ -18,12 +19,17 @@ function reduzirFoto(arquivo) {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolver(canvas.toDataURL('image/jpeg', 0.82));
+      if (url) URL.revokeObjectURL(url);
+      resolver(canvas.toDataURL('image/jpeg', qualidade));
     };
-    img.onerror = () => { URL.revokeObjectURL(url); rejeitar(new Error('Não foi possível abrir esta foto. Tente uma em JPG ou PNG.')); };
-    img.src = url;
+    img.onerror = () => { if (url) URL.revokeObjectURL(url); rejeitar(new Error('Não foi possível abrir esta foto. Tente uma em JPG ou PNG.')); };
+    img.src = url ?? arquivo;
   });
+}
+
+/** Versão menor da prévia (data URL) para guardar e mostrar ao nutricionista (fica bem abaixo de 1 MB). */
+export function fotoParaGuardar(previa) {
+  return reduzirFoto(previa, LADO_GUARDADO, 0.75);
 }
 
 /**
@@ -74,7 +80,7 @@ export function BotaoFotoRefeicao({ onAnalisada, desativado }) {
 }
 
 /** Quadro de revisão: o que a IA viu, com a confiança, e a troca por outra opção da tabela. */
-export function RevisaoFotoIA({ analise, previa, onTrocar, onDescartar }) {
+export function RevisaoFotoIA({ analise, previa, onTrocar, onDescartar, enviarFoto, onEnviarFoto }) {
   const naoEncontrados = analise.itens.filter((i) => !i.id_alimento && !i.removido);
   return (
     <div className="revisao-ia" role="status">
@@ -98,6 +104,15 @@ export function RevisaoFotoIA({ analise, previa, onTrocar, onDescartar }) {
           </li>
         ))}
       </ul>
+      {previa && onEnviarFoto && (
+        <div className="checkbox-field revisao-ia-envio">
+          <input id="enviar-foto-nutri" type="checkbox" checked={enviarFoto} onChange={(event) => onEnviarFoto(event.target.checked)} />
+          <label htmlFor="enviar-foto-nutri">
+            Enviar esta foto ao meu nutricionista, para ele avaliar a refeição. A foto fica guardada junto com a
+            refeição e é apagada se você apagar a refeição.
+          </label>
+        </div>
+      )}
       {naoEncontrados.length > 0 && (
         <p className="revisao-ia-vazio">
           Não encontramos na tabela: {naoEncontrados.map((i) => i.nome_ia).join(', ')}. Se quiser, adicione pela busca abaixo.

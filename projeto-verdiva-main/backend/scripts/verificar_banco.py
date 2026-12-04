@@ -27,7 +27,7 @@ FKS_ESPERADAS = (
     ("item_refeicao", "id_alimento", "alimento"),
     ("alimento_identificado", "id_alimento", "alimento"),
 )
-TOTAL_TABELAS_ESPERADO = 31
+TOTAL_TABELAS_ESPERADO = 32
 
 
 def main():

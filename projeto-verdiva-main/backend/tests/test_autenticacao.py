@@ -1807,3 +1807,95 @@ def criar_nutricionista_logado_pin(client):
     r = client.post("/auth/cadastro/nutricionista", json={**dados, "codigo": codigo})
     assert r.status_code == 201, r.json
     return r.json["id"], entrar(client, dados["email"], dados["senha"], "nutricionista")
+
+
+# ---------------------------------------------------------------- foto da refeição por IA enviada ao nutricionista
+def _refeicao_por_foto(client, headers, monkeypatch, **extra):
+    _ia_ligada(client, monkeypatch, [{"nome": "arroz branco cozido", "quantidade_g": 150, "confianca": 0.9}])
+    analise = client.post("/cliente/refeicoes/analisar-foto", headers=headers, json={"imagem": FOTO_JPEG}).json
+    item = analise["itens"][0]
+    corpo = {"nome_refeicao": "Almoço", "analise_ia": analise["analise"],
+             "itens": [{"id_alimento": item["id_alimento"], "quantidade": 150, "unidade_medida": "g"}], **extra}
+    return client.post("/cliente/refeicoes", headers=headers, json=corpo)
+
+
+def test_foto_autorizada_fica_para_o_nutricionista_do_cliente(taco, monkeypatch):
+    from models import AnaliseFotoRefeicao, FotoRefeicao
+
+    id_nutri, headers_nutri = criar_nutricionista_logado(taco)
+    id_cliente, headers = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    r = _refeicao_por_foto(taco, headers, monkeypatch, foto=FOTO_JPEG)
+    assert r.status_code == 201, r.json
+    [refeicao] = r.json["refeicoes"]
+    assert refeicao["tem_foto"] is True
+    assert AnaliseFotoRefeicao.query.one().caminho_imagem == "foto_refeicao"
+    assert FotoRefeicao.query.one().imagem.startswith(b"\xff\xd8\xff")
+
+    # O nutricionista do cliente vê a marcação no diário e abre a foto.
+    visto = taco.get(f"/profissional/clientes/{id_cliente}/refeicoes", headers=headers_nutri).json
+    assert visto["refeicoes"][0]["tem_foto"] is True
+    url_nutri = f"/profissional/clientes/{id_cliente}/refeicoes/{refeicao['id']}/foto"
+    foto = taco.get(url_nutri, headers=headers_nutri)
+    assert foto.status_code == 200 and foto.json["foto"] == FOTO_JPEG
+    # O próprio cliente também vê.
+    assert taco.get(f"/cliente/refeicoes/{refeicao['id']}/foto", headers=headers).json["foto"] == FOTO_JPEG
+
+    # Outro nutricionista e outro cliente não veem (404, sem revelar que existe).
+    _, headers_outro_nutri = criar_nutricionista_logado(
+        taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 99999")
+    assert taco.get(url_nutri, headers=headers_outro_nutri).status_code == 404
+    _, headers_outro = criar_cliente_logado(taco, cpf=CPF_CARLA, email="carla@example.com")
+    assert taco.get(f"/cliente/refeicoes/{refeicao['id']}/foto", headers=headers_outro).status_code == 404
+    # Rota de cliente errada para a refeição certa: 404.
+    assert taco.get(f"/profissional/clientes/{id_cliente + 999}/refeicoes/{refeicao['id']}/foto", headers=headers_nutri).status_code == 404
+    assert taco.get(url_nutri).status_code == 401
+
+
+def test_sem_autorizacao_a_foto_nao_e_guardada(taco, monkeypatch):
+    from models import AnaliseFotoRefeicao, FotoRefeicao
+
+    _, headers = criar_cliente_logado(taco)
+    r = _refeicao_por_foto(taco, headers, monkeypatch)  # caixa desmarcada: o front não manda "foto"
+    assert r.status_code == 201 and r.json["refeicoes"][0]["tem_foto"] is False
+    assert FotoRefeicao.query.count() == 0
+    assert AnaliseFotoRefeicao.query.one().caminho_imagem == "(foto não armazenada)"
+    assert taco.get(f"/cliente/refeicoes/{r.json['refeicoes'][0]['id']}/foto", headers=headers).status_code == 404
+
+
+def test_foto_da_refeicao_recusa_arquivo_invalido_e_refeicao_manual(taco, monkeypatch):
+    import base64
+
+    from models import FotoRefeicao, Refeicao
+
+    _, headers = criar_cliente_logado(taco)
+    png = "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"0" * 100).decode()
+    falso = "data:image/jpeg;base64," + base64.b64encode(b"<script>").decode()
+    grande = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff" + b"0" * (1024 * 1024)).decode()
+    for invalida in (png, falso, grande, "data:image/jpeg;base64,@@@", "", 123):
+        r = _refeicao_por_foto(taco, headers, monkeypatch, foto=invalida)
+        assert r.status_code == 400, invalida[:30]
+    # Refeição manual (sem análise da IA) não aceita foto.
+    from models import ItemRefeicao
+
+    assert _refeicao_por_foto(taco, headers, monkeypatch).status_code == 201  # sem foto: salva
+    id_alimento = ItemRefeicao.query.first().id_alimento
+    r = taco.post("/cliente/refeicoes", headers=headers, json={
+        "nome_refeicao": "Lanche", "foto": FOTO_JPEG,
+        "itens": [{"id_alimento": id_alimento, "quantidade": 50, "unidade_medida": "g"}]})
+    assert r.status_code == 400 and "foto" in r.json["erro"]
+    assert FotoRefeicao.query.count() == 0 and Refeicao.query.count() == 1
+
+
+def test_apagar_refeicao_apaga_a_foto(taco, monkeypatch):
+    from sqlalchemy import text
+
+    from models import AnaliseFotoRefeicao, FotoRefeicao, Refeicao
+
+    db.session.execute(text("PRAGMA foreign_keys=ON"))  # FKs barram como no MySQL/TiDB
+    _, headers = criar_cliente_logado(taco)
+    id_refeicao = _refeicao_por_foto(taco, headers, monkeypatch, foto=FOTO_JPEG).json["refeicoes"][0]["id"]
+    assert FotoRefeicao.query.count() == 1
+    r = taco.delete(f"/cliente/refeicoes/{id_refeicao}", headers=headers)
+    assert r.status_code == 200, r.json
+    assert FotoRefeicao.query.count() == 0 and AnaliseFotoRefeicao.query.count() == 0 and Refeicao.query.count() == 0
+    db.session.execute(text("PRAGMA foreign_keys=OFF"))

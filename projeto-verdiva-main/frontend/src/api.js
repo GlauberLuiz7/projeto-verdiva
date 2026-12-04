@@ -320,6 +320,15 @@ export function apagarRefeicao(idRefeicao) {
   return request(`/cliente/refeicoes/${idRefeicao}`, { method: 'DELETE', authenticated: true });
 }
 
+/** Foto (data URL) que o cliente enviou junto com uma refeição feita por IA. */
+export async function obterFotoMinhaRefeicao(idRefeicao) {
+  return (await request(`/cliente/refeicoes/${idRefeicao}/foto`, { authenticated: true })).foto;
+}
+
+export async function obterFotoRefeicaoDoCliente(idCliente, idRefeicao) {
+  return (await request(`/profissional/clientes/${idCliente}/refeicoes/${idRefeicao}/foto`, { authenticated: true })).foto;
+}
+
 export function obterDiarioDoCliente(idCliente, data) {
   return request(`/profissional/clientes/${idCliente}/refeicoes${data ? `?data=${data}` : ''}`, { authenticated: true });
 }

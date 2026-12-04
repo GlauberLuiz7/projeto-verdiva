@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { obterMeuPlano, registrarRefeicao } from '../api.js';
-import { BotaoFotoRefeicao, RevisaoFotoIA } from '../FotoRefeicao.jsx';
+import { BotaoFotoRefeicao, fotoParaGuardar, RevisaoFotoIA } from '../FotoRefeicao.jsx';
 import { calcularItem, formatar, itemDeAlimento, itemDeRegistro, itemParaApi, LinhaItem, MacroResumo, SeletorAlimento, somar } from '../alimentos.jsx';
 import { EmptyState, ErrorMessage, formatarData, Loading } from '../components.jsx';
 import { useCarregar } from '../hooks.js';
@@ -48,11 +48,44 @@ function Comparacao({ consumido, planejado, plano }) {
   );
 }
 
+/** "Ver foto": busca a foto da refeição só quando pedida (o diário traz apenas `tem_foto`). */
+function FotoDaRefeicao({ idRefeicao, carregarFoto }) {
+  const [aberta, setAberta] = useState(false);
+  const [foto, setFoto] = useState(null);
+  const [erro, setErro] = useState('');
+  const [carregando, setCarregando] = useState(false);
+
+  async function alternar() {
+    if (aberta) { setAberta(false); return; }
+    setAberta(true);
+    if (foto) return;
+    setErro('');
+    setCarregando(true);
+    try {
+      setFoto(await carregarFoto(idRefeicao));
+    } catch (requestError) {
+      setErro(requestError.message);
+    } finally {
+      setCarregando(false);
+    }
+  }
+
+  return (
+    <div className="foto-refeicao">
+      <button className="link-action" type="button" onClick={alternar} aria-expanded={aberta}>{aberta ? 'Ocultar foto' : 'Ver foto da refeição'}</button>
+      {aberta && carregando && <Loading>Carregando a foto…</Loading>}
+      {aberta && erro && <ErrorMessage>{erro}</ErrorMessage>}
+      {aberta && foto && <img className="foto-refeicao-img" src={foto} alt="Foto da refeição enviada pelo cliente" />}
+    </div>
+  );
+}
+
 /**
  * `carregar(data)` busca o diário; `onApagar(id)` (só para o cliente) apaga uma refeição.
+ * `carregarFoto(idRefeicao)` busca a foto que o cliente enviou junto com a refeição feita por IA.
  * `foco` ({ data, n }) muda a cada refeição registrada: o diário vai para aquele dia e recarrega.
  */
-export function DiarioView({ carregar, onApagar, foco, vazio }) {
+export function DiarioView({ carregar, onApagar, carregarFoto, foco, vazio }) {
   const [data, setData] = useState(dataLocal());
   const { carregando, erro, dados: diario, recarregar } = useCarregar(() => carregar(data), [data, foco?.n]);
   const [erroApagar, setErroApagar] = useState('');
@@ -102,6 +135,7 @@ export function DiarioView({ carregar, onApagar, foco, vazio }) {
             ))}
           </ul>
           {refeicao.observacoes && <p style={{ color: 'var(--text-muted)', fontSize: 13.5, marginTop: 6 }}>{refeicao.observacoes}</p>}
+          {refeicao.tem_foto && carregarFoto && <FotoDaRefeicao key={refeicao.id} idRefeicao={refeicao.id} carregarFoto={carregarFoto} />}
           {onApagar && <button className="btn-ghost item-remove" type="button" onClick={() => apagar(refeicao.id)} style={{ marginTop: 8 }}>Apagar refeição</button>}
         </section>
       ))}
@@ -153,6 +187,7 @@ export function NovaRefeicao({ onRegistrada }) {
   const [carregandoPlano, setCarregandoPlano] = useState(false);
   const [analise, setAnalise] = useState(null); // resultado da IA (foto) em revisão: { itens, analise, aviso }
   const [previa, setPrevia] = useState(null);
+  const [enviarFoto, setEnviarFoto] = useState(true); // "Enviar esta foto ao meu nutricionista" (vem marcada)
   const ultimaCarga = useRef(0);
   // Sem plano ativo (ou se a busca falhar) o formulário segue manual, como antes.
   const { dados: plano } = useCarregar(() => obterMeuPlano().catch(() => null));
@@ -198,6 +233,7 @@ export function NovaRefeicao({ onRegistrada }) {
     setItens(novos);
     setAnalise(resultado);
     setPrevia(foto);
+    setEnviarFoto(true);
     setDoPlano(null);
     setIncluiuOutros(false);
     setSalvou(false);
@@ -234,12 +270,15 @@ export function NovaRefeicao({ onRegistrada }) {
     if (itens.some((i) => calcularItem(i).gramas == null)) return setErro('Informe a quantidade de todos os alimentos.');
     setSalvando(true);
     try {
+      // Só com a caixa marcada a foto vai junto (versão menor) e fica para o nutricionista.
+      const foto = analise && previa && enviarFoto ? await fotoParaGuardar(previa) : null;
       await registrarRefeicao({
         nome_refeicao: nome,
         data_hora: momento,
         observacoes: observacoes || null,
         itens: itens.map((i) => itemParaApi(i, { observacoes: i.orientacao || null })),
         ...(analise ? { analise_ia: analise.analise } : {}),
+        ...(foto ? { foto } : {}),
       });
       setItens([]);
       setAnalise(null);
@@ -265,7 +304,7 @@ export function NovaRefeicao({ onRegistrada }) {
     <form className="panel" style={{ marginTop: 20 }} onSubmit={enviar}>
       <div className="panel-head"><h3>Nova refeição</h3>{itens.length > 0 && <span className="date"><MacroResumo valores={total} /></span>}</div>
       <BotaoFotoRefeicao onAnalisada={receberAnalise} desativado={salvando} />
-      {analise && <RevisaoFotoIA analise={analise} previa={previa} onTrocar={trocarSugestao} onDescartar={descartarAnalise} />}
+      {analise && <RevisaoFotoIA analise={analise} previa={previa} onTrocar={trocarSugestao} onDescartar={descartarAnalise} enviarFoto={enviarFoto} onEnviarFoto={setEnviarFoto} />}
       <div className="form-grid">
         <div className="field">
           <label htmlFor="refeicao-nome">Refeição</label>

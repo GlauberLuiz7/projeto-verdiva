@@ -8,6 +8,7 @@ from models.cliente import Cliente
 from models.consentimento import Consentimento
 from models.cpf_registro import CpfRegistro
 from models.foto_perfil import FotoPerfil
+from models.foto_refeicao import FotoRefeicao
 from models.meta_hidratacao import META_AGUA_MAXIMA, META_AGUA_MINIMA, MetaHidratacao
 from models.nutricionista import Nutricionista
 from models.plano import STATUS_PLANO, HistoricoPlanoAlimentar, ItemPlanoAlimentar, PlanoAlimentar
@@ -33,6 +34,7 @@ __all__ = [
     "CpfRegistro",
     "FonteAlimento",
     "FotoPerfil",
+    "FotoRefeicao",
     "HistoricoAlimentar",
     "HistoricoPlanoAlimentar",
     "ItemPlanoAlimentar",

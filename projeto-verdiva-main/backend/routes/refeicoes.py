@@ -5,6 +5,8 @@ pela base de alimentos (origem BANCO_ALIMENTOS). O dia entra em historico_alimen
 Registro por foto (RF09/RN05): /cliente/refeicoes/analisar-foto pede ao Gemini os alimentos e as
 gramas, liga cada um à base e devolve para o cliente revisar; ao salvar com "analise_ia", a refeição
 fica com origem INTELIGENCIA_ARTIFICIAL e a análise é registrada (ver services/ia_foto.py).
+Com "foto" (o cliente deixou marcado "Enviar esta foto ao meu nutricionista"), a imagem fica em
+foto_refeicao e o nutricionista dela pode vê-la no diário do cliente.
 As respostas trazem o total do dia, o planejado no plano ativo e os últimos 7 dias.
 """
 
@@ -20,6 +22,7 @@ from models import (
     AlimentoIdentificado,
     AnaliseFotoRefeicao,
     Cliente,
+    FotoRefeicao,
     HistoricoAlimentar,
     ItemRefeicao,
     PlanoAlimentar,
@@ -38,6 +41,8 @@ refeicoes_bp = Blueprint("refeicoes", __name__)
 DIAS_RESUMO = 7
 LIMITE_FOTO_IA_BYTES = 3 * 1024 * 1024  # o navegador reduz a foto antes; a Vercel aceita até ~4,5 MB
 _FOTO_IA_RE = re.compile(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$")
+LIMITE_FOTO_GUARDADA_BYTES = 1024 * 1024  # a foto guardada é reduzida no navegador (até 1024 px)
+_FOTO_JPEG_RE = re.compile(r"^data:image/jpeg;base64,([A-Za-z0-9+/=]+)$")
 _ASSINATURAS = {"image/jpeg": (b"\xff\xd8\xff",), "image/png": (b"\x89PNG",), "image/webp": (b"RIFF",)}
 
 
@@ -106,6 +111,11 @@ def diario(id_cliente, dia):
     ) if refeicoes else []
     detalhes = dict(zip([i.id_item_refeicao for i in itens], detalhar_itens(itens)))
     resumos = _resumos(refeicoes)
+    # Só os ids (sem carregar as imagens): a foto vem depois, por /refeicoes/<id>/foto.
+    com_foto = {
+        id_refeicao for (id_refeicao,) in db.session.query(FotoRefeicao.id_refeicao)
+        .filter(FotoRefeicao.id_refeicao.in_([r.id_refeicao for r in refeicoes]))
+    } if refeicoes else set()
     lista = []
     for refeicao in refeicoes:
         itens_da_refeicao = []
@@ -123,6 +133,7 @@ def diario(id_cliente, dia):
             total=_resumo_dict(resumos.get(refeicao.id_refeicao)),
             # INTELIGENCIA_ARTIFICIAL = registrada a partir de foto (estimativa revisada pelo cliente).
             origem=resumos[refeicao.id_refeicao].origem_calculo if refeicao.id_refeicao in resumos else "BANCO_ALIMENTOS",
+            tem_foto=refeicao.id_refeicao in com_foto,
         ))
 
     plano = PlanoAlimentar.query.filter_by(id_cliente=id_cliente, status_plano="ATIVO").first()
@@ -160,6 +171,9 @@ def registrar_refeicao():
         itens = validar_itens(data.get("itens"), _campos_item_refeicao)
         token_ia = data.get("analise_ia")
         analise = ia_foto.ler_analise(token_ia, g.usuario_id) if token_ia else None
+        foto = _foto_para_guardar(data.get("foto")) if data.get("foto") is not None else None
+        if foto and not analise:
+            raise ValueError("A foto só pode ser enviada em refeição registrada por foto.")
     except ValueError as exc:
         return erro(str(exc), 400)
 
@@ -172,7 +186,9 @@ def registrar_refeicao():
     origem = "INTELIGENCIA_ARTIFICIAL" if analise else "BANCO_ALIMENTOS"
     db.session.add(ResumoNutricionalRefeicao(id_refeicao=refeicao.id_refeicao, origem_calculo=origem, **total))
     if analise:
-        _registrar_analise(refeicao.id_refeicao, analise, {i["id_alimento"] for i in itens})
+        _registrar_analise(refeicao.id_refeicao, analise, {i["id_alimento"] for i in itens}, foto_guardada=bool(foto))
+    if foto:
+        db.session.add(FotoRefeicao(id_refeicao=refeicao.id_refeicao, imagem=foto, criado_em=_agora_utc()))
     if not HistoricoAlimentar.query.filter_by(id_cliente=g.usuario_id, data_referencia=momento.date()).first():
         db.session.add(HistoricoAlimentar(id_cliente=g.usuario_id, data_referencia=momento.date()))
     db.session.commit()
@@ -201,6 +217,7 @@ def apagar_refeicao(id_refeicao):
     dia = refeicao.data_hora.date()
     # Tudo que aponta para a refeição tem FK com ON DELETE RESTRICT: apaga antes, dos "filhos" para o "pai".
     # Refeição feita por foto também tem análise da IA (analise_foto_refeicao -> alimento_identificado).
+    FotoRefeicao.query.filter_by(id_refeicao=id_refeicao).delete()
     ids_analise = [a.id_analise for a in AnaliseFotoRefeicao.query.filter_by(id_refeicao=id_refeicao)]
     if ids_analise:
         AlimentoIdentificado.query.filter(AlimentoIdentificado.id_analise.in_(ids_analise)).delete(synchronize_session=False)
@@ -225,8 +242,50 @@ def diario_para_profissional(id_cliente):
     return jsonify(diario(id_cliente, dia)), 200
 
 
+def _resposta_foto(id_refeicao, id_cliente):
+    """Foto da refeição como data URL, só se a refeição for do cliente informado."""
+    refeicao = Refeicao.query.filter_by(id_refeicao=id_refeicao, id_cliente=id_cliente).first()
+    foto = db.session.get(FotoRefeicao, id_refeicao) if refeicao else None
+    if foto is None:
+        return erro("Foto não encontrada.", 404)
+    return jsonify(foto="data:image/jpeg;base64," + base64.b64encode(foto.imagem).decode("ascii")), 200
+
+
+@refeicoes_bp.get("/cliente/refeicoes/<int:id_refeicao>/foto")
+@papel_requerido("cliente")
+@tratar_banco
+def foto_da_minha_refeicao(id_refeicao):
+    return _resposta_foto(id_refeicao, g.usuario_id)
+
+
+@refeicoes_bp.get("/profissional/clientes/<int:id_cliente>/refeicoes/<int:id_refeicao>/foto")
+@papel_requerido("nutricionista")
+@tratar_banco
+def foto_da_refeicao_do_cliente(id_cliente, id_refeicao):
+    """O nutricionista vê a foto que o próprio cliente enviou (cliente de outro: 404)."""
+    if not Cliente.query.filter_by(id_cliente=id_cliente, id_nutricionista=g.usuario_id).first():
+        return erro("Cliente não encontrado.", 404)
+    return _resposta_foto(id_refeicao, id_cliente)
+
 
 # ---------------------------------------------------------------- registro por foto (IA)
+
+def _agora_utc():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _foto_para_guardar(texto):
+    """Foto que o cliente autorizou enviar ao nutricionista: JPEG (data URL) de até 1 MB."""
+    achado = _FOTO_JPEG_RE.fullmatch(texto) if isinstance(texto, str) else None
+    if not achado or len(achado.group(1)) > LIMITE_FOTO_GUARDADA_BYTES * 4 // 3 + 4:
+        raise ValueError("Foto da refeição inválida ou grande demais (JPEG de até 1 MB).")
+    try:
+        imagem = base64.b64decode(achado.group(1), validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("Foto da refeição inválida.") from exc
+    if not imagem.startswith(b"\xff\xd8\xff") or len(imagem) > LIMITE_FOTO_GUARDADA_BYTES:
+        raise ValueError("Foto da refeição inválida ou grande demais (JPEG de até 1 MB).")
+    return imagem
 
 def _foto_da_requisicao(data):
     """Foto como data URL (JPEG, PNG ou WebP), já reduzida pelo navegador. Devolve (bytes, tipo)."""
@@ -246,17 +305,17 @@ def _foto_da_requisicao(data):
     return imagem, tipo
 
 
-def _registrar_analise(id_refeicao, analise, ids_confirmados):
-    """Guarda o que a IA viu e o que o cliente confirmou (RN05). A foto em si não é guardada."""
+def _registrar_analise(id_refeicao, analise, ids_confirmados, foto_guardada=False):
+    """Guarda o que a IA viu e o que o cliente confirmou (RN05). A foto, se autorizada, fica em foto_refeicao."""
     itens = analise.get("itens") or []
     confiancas = [i["confianca"] for i in itens if isinstance(i.get("confianca"), (int, float))]
     registro = AnaliseFotoRefeicao(
         id_refeicao=id_refeicao,
-        caminho_imagem="(foto não armazenada)",
+        caminho_imagem="foto_refeicao" if foto_guardada else "(foto não armazenada)",
         status_analise="CONCLUIDA",
         resultado_analise=dict(modelo=analise.get("modelo"), alimentos=itens),
         confianca_analise=round(100 * sum(confiancas) / len(confiancas), 2) if confiancas else None,
-        data_conclusao=datetime.now(timezone.utc).replace(tzinfo=None),  # UTC, como NOW() do banco
+        data_conclusao=_agora_utc(),  # UTC, como NOW() do banco
     )
     db.session.add(registro)
     db.session.flush()

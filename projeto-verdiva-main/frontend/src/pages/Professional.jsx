@@ -7,6 +7,7 @@ import {
   listarClientes,
   obterCliente,
   obterDiarioDoCliente,
+  obterFotoRefeicaoDoCliente,
   obterFotosClientes,
   obterResumo,
   salvarAnamnese,
@@ -919,6 +920,7 @@ export function ProfessionalClientProfile({ id, current }) {
       {aba === 'Refeições' && (
         <DiarioView
           carregar={(data) => obterDiarioDoCliente(cliente.id, data)}
+          carregarFoto={(idRefeicao) => obterFotoRefeicaoDoCliente(cliente.id, idRefeicao)}
           vazio="As refeições que o cliente registrar na conta dele aparecem aqui, com o planejado no plano ativo."
         />
       )}

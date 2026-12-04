@@ -79,8 +79,24 @@ def _medida_dict(medida):
     return dict(id=medida.id_medida_caseira, descricao=medida.descricao, quantidade_g=float(medida.quantidade_g))
 
 
+def medidas_visiveis():
+    """Medidas caseiras que o usuário logado pode ver e usar: só as do profissional (para o cliente, as do
+    nutricionista dele).
+
+    Por quê: antes toda medida aparecia para todos; um profissional via e usava as medidas dos outros
+    (inclusive uma errada de propósito) e não conseguia criar uma com o mesmo nome (achado da revisão).
+    Medida sem autor (de conta excluída e ainda usada em plano/refeição antigos) não aparece para ninguém:
+    se aparecesse para todos, quem sai poderia deixar medidas erradas "de herança" (revisão de segurança).
+    Itens antigos que a usam continuam exibidos, porque a exibição não passa por aqui.
+    """
+    dono = _dono_dos_alimentos_proprios()
+    if not dono:
+        return MedidaCaseira.query.filter(db.false())
+    return MedidaCaseira.query.filter(MedidaCaseira.id_nutricionista == dono)
+
+
 def medidas_do_alimento(id_alimento):
-    return MedidaCaseira.query.filter_by(id_alimento=id_alimento).order_by(MedidaCaseira.quantidade_g).all()
+    return medidas_visiveis().filter(MedidaCaseira.id_alimento == id_alimento).order_by(MedidaCaseira.quantidade_g).all()
 
 
 @alimentos_bp.get("")
@@ -255,6 +271,10 @@ def cadastrar_medida(id_alimento):
             raise ValueError("Informe quantos gramas tem a medida (entre 0 e 5000).")
     except ValueError as exc:
         return erro(str(exc), 400)
+    repetida = medidas_visiveis().filter(MedidaCaseira.id_alimento == id_alimento,
+                                         MedidaCaseira.descricao == descricao).first()
+    if repetida:
+        return erro("Este alimento já tem uma medida com essa descrição.", 409)
     medida = MedidaCaseira(id_alimento=id_alimento, descricao=descricao,
                            quantidade_g=gramas.quantize(Decimal("0.01")), id_nutricionista=g.usuario_id)
     db.session.add(medida)

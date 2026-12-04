@@ -129,8 +129,18 @@ def apagar_profissional(nutricionista):
         _apagar(AlimentoNutriente, AlimentoNutriente.id_alimento.in_(proprios))
         _apagar(AlimentoPreparo, AlimentoPreparo.id_alimento.in_(proprios))
         _apagar(Alimento, Alimento.id_alimento.in_(proprios))
-    # Medidas caseiras que ele criou em alimentos da TACO ficam para todos, sem o autor (podem estar em uso).
-    MedidaCaseira.query.filter_by(id_nutricionista=id_nutri).update({"id_nutricionista": None}, synchronize_session=False)
+    # Medidas caseiras dele em alimentos da TACO: as sem uso são apagadas; as usadas em plano/refeição antigos
+    # ficam sem autor só para esses registros continuarem exibidos (ninguém mais as vê nem usa).
+    medidas = [m.id_medida_caseira for m in MedidaCaseira.query.filter_by(id_nutricionista=id_nutri)]
+    if medidas:
+        em_uso = {i for (i,) in db.session.query(ItemRefeicao.id_medida_caseira).filter(ItemRefeicao.id_medida_caseira.in_(medidas))}
+        em_uso |= {i for (i,) in db.session.query(ItemPlanoAlimentar.id_medida_caseira).filter(ItemPlanoAlimentar.id_medida_caseira.in_(medidas))}
+        sem_uso = [m for m in medidas if m not in em_uso]
+        if sem_uso:
+            _apagar(MedidaCaseira, MedidaCaseira.id_medida_caseira.in_(sem_uso))
+        if em_uso:
+            MedidaCaseira.query.filter(MedidaCaseira.id_medida_caseira.in_(em_uso)).update(
+                {"id_nutricionista": None}, synchronize_session=False)
     _apagar(CodigoVinculoCliente, CodigoVinculoCliente.id_nutricionista == id_nutri)
     _dados_da_conta("nutricionista", id_nutri, nutricionista.email)
     db.session.delete(nutricionista)

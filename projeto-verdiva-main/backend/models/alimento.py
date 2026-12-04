@@ -48,7 +48,8 @@ class AlimentoNutriente(db.Model):
 
 class MedidaCaseira(db.Model):
     __tablename__ = "medida_caseira"
-    __table_args__ = (db.UniqueConstraint("id_alimento", "descricao", name="uq_medida_alimento_descricao"),)
+    # Nome único por alimento **e por profissional** (migração 014): cada um tem as suas medidas.
+    __table_args__ = (db.UniqueConstraint("id_alimento", "descricao", "id_nutricionista", name="uq_medida_alimento_descricao_autor"),)
 
     id_medida_caseira = db.Column(db.Integer, primary_key=True)
     id_alimento = db.Column(db.Integer, db.ForeignKey("alimento.id_alimento"), nullable=False)

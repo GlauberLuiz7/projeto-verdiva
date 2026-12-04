@@ -2195,8 +2195,7 @@ def test_profissional_so_exclui_a_conta_sem_clientes_nem_historico(taco):
     db.session.expire_all()
     assert db.session.get(models.Nutricionista, id_davi) is None
     assert db.session.get(models.Alimento, proprio["id"]) is None
-    medida = models.MedidaCaseira.query.filter_by(descricao="1 concha").one()
-    assert medida.id_nutricionista is None  # a medida da TACO fica para todos, sem o autor
+    assert models.MedidaCaseira.query.filter_by(descricao="1 concha").count() == 0  # sem uso: apagada
     assert models.CpfRegistro.query.filter_by(cpf=CPF_DAVI).count() == 0
     assert taco.get("/conta", headers=headers_davi).status_code == 404
 
@@ -2280,3 +2279,49 @@ def test_sem_tabela_de_bloqueio_o_login_segue_funcionando(client):
     for _ in range(7):
         assert _login(client, dados["email"], "senha-errada").status_code == 401
     assert _login(client, dados["email"], dados["senha"]).status_code == 200
+
+
+# ---------------------------------------------------------------- medidas caseiras: cada profissional tem as suas
+def test_medida_caseira_e_de_quem_criou_e_dos_clientes_dele(taco):
+    from models import MedidaCaseira
+
+    id_ana, headers_ana = criar_nutricionista_logado(taco)
+    id_davi, headers_davi = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    _, headers_cliente_ana = criar_cliente_logado(taco, id_nutricionista=id_ana)
+    _, headers_cliente_davi = criar_cliente_logado(taco, cpf=CPF_CARLA, email="carla@example.com", id_nutricionista=id_davi)
+    [arroz] = achar(taco, headers_ana, "arroz integral cozido")
+    url = f"/alimentos/{arroz['id']}/medidas"
+
+    da_ana = taco.post(url, headers=headers_ana, json={"descricao": "1 concha", "quantidade_g": 80}).json
+    assert taco.post(url, headers=headers_ana, json={"descricao": "1 concha", "quantidade_g": 90}).status_code == 409
+    # O Davi não vê a medida da Ana e pode criar a dele com o mesmo nome.
+    assert taco.get(f"/alimentos/{arroz['id']}", headers=headers_davi).json["medidas"] == []
+    do_davi = taco.post(url, headers=headers_davi, json={"descricao": "1 concha", "quantidade_g": 120})
+    assert do_davi.status_code == 201, do_davi.json
+    assert [m["quantidade_g"] for m in taco.get(f"/alimentos/{arroz['id']}", headers=headers_davi).json["medidas"]] == [120.0]
+    # Cada cliente vê as medidas do próprio nutricionista.
+    assert [m["id"] for m in taco.get(f"/alimentos/{arroz['id']}", headers=headers_cliente_ana).json["medidas"]] == [da_ana["id"]]
+    assert [m["id"] for m in taco.get(f"/alimentos/{arroz['id']}", headers=headers_cliente_davi).json["medidas"]] == [do_davi.json["id"]]
+
+    # Ninguém usa a medida do outro: nem o Davi no plano, nem o cliente dele na refeição.
+    item = {"nome_refeicao": "Almoço", "id_alimento": arroz["id"], "quantidade": 2, "unidade_medida": "medida",
+            "id_medida_caseira": da_ana["id"]}
+    id_cliente_davi = db.session.query(Cliente.id_cliente).filter_by(email="carla@example.com").scalar()
+    r = taco.post(f"/profissional/clientes/{id_cliente_davi}/planos", headers=headers_davi, json={"nome_plano": "P", "itens": [item]})
+    assert r.status_code == 400
+    r = taco.post("/cliente/refeicoes", headers=headers_cliente_davi, json={"nome_refeicao": "Almoço", "itens": [
+        {"id_alimento": arroz["id"], "quantidade": 2, "unidade_medida": "medida", "id_medida_caseira": da_ana["id"]}]})
+    assert r.status_code == 400
+    # A cliente da Ana usa a medida da Ana normalmente.
+    r = taco.post("/cliente/refeicoes", headers=headers_cliente_ana, json={"nome_refeicao": "Almoço", "itens": [
+        {"id_alimento": arroz["id"], "quantidade": 2, "unidade_medida": "medida", "id_medida_caseira": da_ana["id"]}]})
+    assert r.status_code == 201, r.json
+
+    # Medida sem autor (de conta excluída, ainda usada em registro antigo) não aparece para ninguém.
+    db.session.get(MedidaCaseira, da_ana["id"]).id_nutricionista = None
+    db.session.commit()
+    assert len(taco.get(f"/alimentos/{arroz['id']}", headers=headers_davi).json["medidas"]) == 1
+    assert taco.get(f"/alimentos/{arroz['id']}", headers=headers_cliente_ana).json["medidas"] == []
+    # A refeição antiga que a usa continua mostrando a medida.
+    [refeicao] = taco.get("/cliente/refeicoes", headers=headers_cliente_ana).json["refeicoes"]
+    assert refeicao["itens"][0]["gramas"] == 160.0

@@ -647,7 +647,7 @@ CREATE TABLE `medida_caseira` (
   `id_nutricionista` int DEFAULT NULL,
   `data_criacao` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_medida_caseira`),
-  UNIQUE KEY `uq_medida_alimento_descricao` (`id_alimento`,`descricao`),
+  UNIQUE KEY `uq_medida_alimento_descricao_autor` (`id_alimento`,`descricao`,`id_nutricionista`),
   KEY `fk_medida_caseira_nutricionista` (`id_nutricionista`),
   CONSTRAINT `fk_medida_caseira_alimento` FOREIGN KEY (`id_alimento`) REFERENCES `alimento` (`id_alimento`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_medida_caseira_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE SET NULL ON UPDATE CASCADE,

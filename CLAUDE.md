@@ -162,6 +162,10 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     limite (fica no log). 31 tabelas. Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
   - `013_telefone_exterior.sql`: `telefone` de `cliente` e `nutricionista` passa de `varchar(14)` para `varchar(16)`
     (telefone de outro país com `+` e até 15 dígitos). Só aumenta a coluna. Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
+  - `014_medida_caseira_por_profissional.sql`: troca o índice único de `medida_caseira` de (alimento, descrição) para
+    (alimento, descrição, profissional). Nenhum dado muda; o código não depende dela (sem ela, só o nome repetido
+    entre profissionais continua dando 409). Rodar de novo dá "Duplicate key name" = já aplicada. Aplicada em produção
+    (TiDB) em 04/12/2026 pelo Glauber (a 1ª tentativa caiu por timeout da conexão do Navicat; reconectar resolveu).
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -309,6 +313,11 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     plano (400). Os clientes do autor também o veem, para o plano e as refeições funcionarem.
   - O modo de preparo fica na tabela `alimento_preparo`, separada de `alimento`. Por quê: toda busca da
     TACO lê `alimento`; se uma coluna nova faltasse no banco, a busca quebraria para todos.
+- **Medidas caseiras são de quem criou** (desde 04/12/2026, `medidas_visiveis` em `routes/alimentos.py`): cada
+  profissional vê e usa só as próprias medidas ("1 concha = 80 g"); o cliente vê as do nutricionista dele. Medida
+  sem autor (de conta excluída, mantida só porque um plano/refeição antigo a usa) não aparece para ninguém. Plano e refeição recusam (400) medida de outro. Nome único por alimento **e** por
+  profissional (migração 014). Por quê: antes todas apareciam para todos, um profissional podia usar a medida errada
+  de outro e não conseguia criar uma com o mesmo nome (achado da revisão de QA).
   - O formulário e o detalhe abrem **acima** da lista. Antes abriam no fim da página e o botão parecia não
     funcionar.
 - **Registro de refeição por foto com IA (Gemini)** — RF09, RF10 por foto, RN05:
@@ -352,7 +361,8 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - **Profissional:** só se não tiver clientes vinculados **nem** registros no histórico de clientes (plano,
     avaliação, anamnese, histórico de plano, ou alimento próprio usado em refeição/plano); senão 409 com o motivo.
     Por quê: esses registros são o acompanhamento de saúde dos clientes e não podem sumir com a conta dele.
-    Apaga os alimentos próprios (não usados) e tira o autor das medidas caseiras que ele criou na TACO.
+    Apaga os alimentos próprios (não usados) e as medidas caseiras dele sem uso; as usadas em plano/refeição
+    antigos ficam sem autor, invisíveis (antes ficavam para todos: quem saía deixava medidas "de herança").
   - Se uma tabela nova passar a apontar para `cliente`/`nutricionista`, inclua-a em `exclusao_conta.py`.
   - Testado também no MySQL local com o `verdiva.sql` real (banco temporário, apagado depois).
 
@@ -487,5 +497,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   (migração 011, 30 tabelas).
 - 2026-12-04 · `e2968ee` · Limite de tentativas de login (5 por e-mail / 20 por IP em 15 min → 15 min de bloqueio;
   redefinir a senha desbloqueia): tabela `bloqueio_login` (migração 012, 31 tabelas). Migrações 011 e 012 aplicadas no TiDB pelo Glauber.
-- 2026-12-04 · (este commit) · Telefone com seletor de país (bandeira + código, Brasil por padrão); exterior guardado
+- 2026-12-04 · `57dc2a0` · Telefone com seletor de país (bandeira + código, Brasil por padrão); exterior guardado
   como `+código+número` (migração 013, coluna `varchar(16)`); fonte de bandeiras para o Windows.
+- 2026-12-04 · (este commit) · Medidas caseiras exclusivas de quem criou (e dos clientes dele); nome único por
+  profissional (migração 014, aplicada); conta excluída não deixa medidas visíveis para todos.

@@ -22,7 +22,7 @@ from models import (
     Nutricionista,
     PlanoAlimentar,
 )
-from routes.alimentos import alimentos_visiveis
+from routes.alimentos import alimentos_visiveis, medidas_visiveis
 from routes.autenticacao import _texto
 from routes.comum import erro, iso_utc, json_body, plano_ativo, tratar_banco
 from security import papel_requerido
@@ -60,7 +60,7 @@ def validar_itens(lista, campos_extras):
     if set(ids) - visiveis:
         raise ValueError("Algum alimento escolhido não existe ou não está disponível para você.")
     medidas = {}
-    for m in MedidaCaseira.query.filter(MedidaCaseira.id_alimento.in_(ids)):
+    for m in medidas_visiveis().filter(MedidaCaseira.id_alimento.in_(ids)):  # só as que o usuário pode usar
         medidas.setdefault(m.id_alimento, set()).add(m.id_medida_caseira)
 
     validados = []

@@ -24,7 +24,7 @@ from models import (
 )
 from routes.alimentos import alimentos_visiveis
 from routes.autenticacao import _texto
-from routes.comum import erro, iso_utc, json_body, tratar_banco
+from routes.comum import erro, iso_utc, json_body, plano_ativo, tratar_banco
 from security import papel_requerido
 from services import nutricao
 from validators import hoje_brasilia
@@ -278,9 +278,12 @@ def _meu_cliente(id_cliente):
 
 
 def _meu_plano(id_plano):
-    """Plano de um cliente vinculado ao profissional logado (RN03); outro caso responde 404."""
+    """Plano feito pelo profissional logado para um cliente ainda vinculado a ele (RN03); outro caso, 404.
+
+    Conferir o autor impede que o nutricionista novo do cliente abra ou edite o plano do anterior.
+    """
     plano = db.session.get(PlanoAlimentar, id_plano)
-    if plano is None or _meu_cliente(plano.id_cliente) is None:
+    if plano is None or plano.id_nutricionista != g.usuario_id or _meu_cliente(plano.id_cliente) is None:
         return None
     return plano
 
@@ -298,7 +301,8 @@ def listar_meus_planos():
     """Planos de todos os clientes vinculados (para a página "Planos alimentares")."""
     clientes = {c.id_cliente: c for c in Cliente.query.filter_by(id_nutricionista=g.usuario_id)}
     planos = (
-        PlanoAlimentar.query.filter(PlanoAlimentar.id_cliente.in_(list(clientes)))
+        PlanoAlimentar.query.filter(PlanoAlimentar.id_cliente.in_(list(clientes)),
+                                    PlanoAlimentar.id_nutricionista == g.usuario_id)
         .order_by(PlanoAlimentar.data_criacao.desc(), PlanoAlimentar.id_plano.desc())
         .all()
     ) if clientes else []
@@ -317,7 +321,7 @@ def listar_planos_do_cliente(id_cliente):
     if _meu_cliente(id_cliente) is None:
         return erro("Cliente não encontrado.", 404)
     planos = (
-        PlanoAlimentar.query.filter_by(id_cliente=id_cliente)
+        PlanoAlimentar.query.filter_by(id_cliente=id_cliente, id_nutricionista=g.usuario_id)
         .order_by(PlanoAlimentar.data_criacao.desc(), PlanoAlimentar.id_plano.desc())
         .all()
     )
@@ -415,7 +419,7 @@ def mudar_status(id_plano):
 @tratar_banco
 def plano_do_cliente():
     """Plano ATIVO do cliente logado (ou null). O cliente só lê: quem altera é o profissional (RN03)."""
-    plano = PlanoAlimentar.query.filter_by(id_cliente=g.usuario_id, status_plano="ATIVO").first()
+    plano = plano_ativo(db.session.get(Cliente, g.usuario_id))
     if plano is None:
         return jsonify(plano=None), 200
     dados = plano_dict(plano)

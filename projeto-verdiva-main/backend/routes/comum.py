@@ -18,8 +18,10 @@ from models import (
     META_AGUA_MAXIMA,
     META_AGUA_MINIMA,
     AvaliacaoNutricional,
+    HistoricoPlanoAlimentar,
     MedidaCorporal,
     Nutricionista,
+    PlanoAlimentar,
 )
 
 
@@ -63,6 +65,41 @@ def nutricionista_por_crn(texto):
         raise ValueError("Informe o CRN do nutricionista.")
     crn = normalizar_crn(texto)
     return Nutricionista.query.filter_by(tipo_profissional="nutricionista", crn=crn).first()
+
+
+def trocar_nutricionista(cliente, novo_id):
+    """Muda o nutricionista do cliente e encerra os planos em aberto feitos pelo anterior.
+
+    Plano ATIVO vira CONCLUIDO e RASCUNHO vira CANCELADO, com uma linha no histórico em nome do autor do
+    plano. Por quê: o plano é de quem o fez (RN03); sem isso, o cliente seguia com o plano antigo como
+    "ativo" e o novo profissional podia abrir e editar o plano do outro (achado da revisão de QA).
+    """
+    if cliente.id_nutricionista == novo_id:
+        return
+    motivo = "o cliente trocou de nutricionista." if novo_id else "o cliente removeu o vínculo com o nutricionista."
+    abertos = PlanoAlimentar.query.filter(
+        PlanoAlimentar.id_cliente == cliente.id_cliente,
+        PlanoAlimentar.status_plano.in_(("ATIVO", "RASCUNHO")),
+    )
+    if novo_id is not None:
+        abertos = abertos.filter(PlanoAlimentar.id_nutricionista != novo_id)
+    for plano in abertos.all():
+        ativo = plano.status_plano == "ATIVO"
+        plano.status_plano = "CONCLUIDO" if ativo else "CANCELADO"
+        db.session.add(HistoricoPlanoAlimentar(
+            id_plano=plano.id_plano, id_nutricionista=plano.id_nutricionista,
+            tipo_alteracao="CONCLUSAO" if ativo else "CANCELAMENTO", descricao=f"Encerrado: {motivo}",
+        ))
+    cliente.id_nutricionista = novo_id
+
+
+def plano_ativo(cliente):
+    """Plano ATIVO do cliente feito pelo nutricionista atual (planos de um nutricionista anterior não valem)."""
+    if cliente is None or cliente.id_nutricionista is None:
+        return None
+    return PlanoAlimentar.query.filter_by(
+        id_cliente=cliente.id_cliente, id_nutricionista=cliente.id_nutricionista, status_plano="ATIVO",
+    ).first()
 
 
 

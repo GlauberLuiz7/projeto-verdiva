@@ -25,13 +25,12 @@ from models import (
     FotoRefeicao,
     HistoricoAlimentar,
     ItemRefeicao,
-    PlanoAlimentar,
     Refeicao,
     ResumoNutricionalRefeicao,
 )
 from routes.alimentos import alimentos_visiveis
 from routes.autenticacao import _texto
-from routes.comum import erro, json_body, tratar_banco
+from routes.comum import erro, json_body, plano_ativo, tratar_banco
 from routes.planos import _texto_opcional, detalhar_itens, plano_dict, validar_itens
 from security import papel_requerido
 from services import ia_foto, nutricao
@@ -136,7 +135,7 @@ def diario(id_cliente, dia):
             tem_foto=refeicao.id_refeicao in com_foto,
         ))
 
-    plano = PlanoAlimentar.query.filter_by(id_cliente=id_cliente, status_plano="ATIVO").first()
+    plano = plano_ativo(db.session.get(Cliente, id_cliente))
     inicio = dia - timedelta(days=DIAS_RESUMO - 1)
     periodo = _refeicoes_do_periodo(id_cliente, inicio, dia)
     resumos_periodo = _resumos(periodo)

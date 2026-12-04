@@ -16,7 +16,7 @@ from flask import Blueprint, current_app, g, jsonify
 from extensions import db
 from models import Cliente, CodigoVinculoCliente, Nutricionista
 from routes.autenticacao import EMAIL_RE, _texto
-from routes.comum import erro, json_body, tratar_banco
+from routes.comum import erro, json_body, trocar_nutricionista, tratar_banco
 from routes.profissional import _clientes_com_ultima_avaliacao
 from routes.recuperacao_senha import (
     INTERVALO_ENTRE_CODIGOS,
@@ -168,6 +168,6 @@ def confirmar_vinculo():
         return erro(f"Código incorreto. Você ainda tem {restantes} tentativa(s).", 400)
 
     registro.usado_em = _agora()
-    cliente.id_nutricionista = g.usuario_id
+    trocar_nutricionista(cliente, g.usuario_id)
     db.session.commit()
     return jsonify(_clientes_com_ultima_avaliacao([cliente])[0]), 200

@@ -12,6 +12,7 @@ from routes.comum import (
     json_body,
     meta_agua_dict,
     nutricionista_por_crn,
+    trocar_nutricionista,
     tratar_banco,
 )
 from security import papel_requerido
@@ -54,7 +55,7 @@ def vincular_nutricionista():
     cliente = db.session.get(Cliente, g.usuario_id)
     if not cliente:
         return erro("Usuário não encontrado.", 404)
-    cliente.id_nutricionista = profissional.id_nutricionista if profissional else None
+    trocar_nutricionista(cliente, profissional.id_nutricionista if profissional else None)
     db.session.commit()
 
     return jsonify(

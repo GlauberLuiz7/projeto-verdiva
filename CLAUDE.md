@@ -246,6 +246,13 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Os valores vêm da TACO, em gramas ou em medida caseira. Não dá para registrar refeição no futuro.
 - **Plano alimentar:** só o profissional responsável cria ou altera (RN03). Status: rascunho, ativo,
   concluído ou cancelado; o cliente vê o plano ativo.
+  - **O plano é de quem o fez** (desde 04/12/2026): o profissional só lista, abre e edita os planos que ele
+    criou, de clientes ainda vinculados a ele. Quando o cliente troca de nutricionista ou remove o vínculo
+    (painel ou vínculo por código), os planos em aberto do anterior são encerrados: ATIVO → CONCLUIDO e
+    RASCUNHO → CANCELADO, com linha no histórico em nome do autor ("o cliente trocou de nutricionista").
+    O cliente (e o "planejado" do diário) só vê o plano ATIVO do nutricionista atual. A tela pede confirmação
+    antes de trocar/remover. Helpers: `trocar_nutricionista` e `plano_ativo` em `comum.py`.
+    Por quê: antes, o cliente seguia com o plano antigo e o nutricionista novo abria e editava o plano do outro.
   - **Metas do dia (opcionais):** antes das refeições, o editor tem "Metas do dia": kcal, proteínas, carboidratos,
     gorduras e fibras (g). Mostra a % das calorias de cada macro (4/4/9 kcal/g) e, enquanto o plano é montado,
     "Planejado × metas" com barra (verde = ±10%, dourado = abaixo, vermelho = acima). O detalhe do plano (e o
@@ -439,5 +446,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-12-04 · (este commit) · Revisão de QA/segurança: IDs passam a vir de um contador que só cresce
   (`sequencia_id`, migração 010, 34 tabelas), sem reaproveitar o ID de registro apagado e sem trava durante o
   envio do e-mail; tempo-limite de 15 s no SMTP.
-- 2026-12-04 · (este commit) · Cliente só se vincula ao nutricionista pelo CRN (cadastro e painel); a API recusa o ID
+- 2026-12-04 · `35ce916` · Cliente só se vincula ao nutricionista pelo CRN (cadastro e painel); a API recusa o ID
   e a busca por CRN não devolve mais o ID. Sem migração.
+- 2026-12-04 · (este commit) · Plano é de quem o fez: trocar ou remover o nutricionista encerra os planos do
+  anterior; o novo não vê nem edita os planos do outro. Sem migração.

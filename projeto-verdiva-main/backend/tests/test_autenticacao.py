@@ -839,6 +839,59 @@ def test_plano_alimentar_completo_com_historico_e_visao_do_cliente(taco):
     assert taco.get(url_plano, headers=headers_outro).status_code == 404
 
 
+def test_trocar_de_nutricionista_encerra_os_planos_do_anterior(taco):
+    from models import PlanoAlimentar
+
+    id_ana, headers_ana = criar_nutricionista_logado(taco)
+    id_davi, headers_davi = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    id_cliente, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_ana)
+    banana = achar(taco, headers_ana, "banana prata crua")[0]
+    itens = [{"nome_refeicao": "Lanche", "id_alimento": banana["id"], "quantidade": 100}]
+    url = f"/profissional/clientes/{id_cliente}/planos"
+    ativo = taco.post(url, headers=headers_ana, json={"nome_plano": "Ativo", "itens": itens, "ativar": True}).json
+    rascunho = taco.post(url, headers=headers_ana, json={"nome_plano": "Rascunho", "itens": itens}).json
+    assert taco.get("/cliente/plano", headers=headers_cliente).json["plano"]["id"] == ativo["id"]
+
+    # O cliente troca para o Davi: o plano da Ana deixa de valer para ele.
+    assert taco.patch("/cliente/nutricionista", json={"crn": "CRN-3/54321"}, headers=headers_cliente).status_code == 200
+    assert taco.get("/cliente/plano", headers=headers_cliente).json["plano"] is None
+    assert taco.get("/cliente/refeicoes", headers=headers_cliente).json["planejado"] is None
+
+    # O Davi não vê, não abre e não edita os planos da Ana.
+    assert taco.get(url, headers=headers_davi).json["planos"] == []
+    assert taco.get("/profissional/planos", headers=headers_davi).json["planos"] == []
+    for plano in (ativo, rascunho):
+        assert taco.get(f"/profissional/planos/{plano['id']}", headers=headers_davi).status_code == 404
+        assert taco.put(f"/profissional/planos/{plano['id']}", headers=headers_davi,
+                        json={"nome_plano": "Meu agora", "itens": itens}).status_code == 404
+        assert taco.post(f"/profissional/planos/{plano['id']}/status", headers=headers_davi,
+                         json={"status": "ATIVO"}).status_code == 404
+
+    # O plano do Davi vale normalmente.
+    do_davi = taco.post(url, headers=headers_davi, json={"nome_plano": "Davi", "itens": itens, "ativar": True}).json
+    assert taco.get("/cliente/plano", headers=headers_cliente).json["plano"]["id"] == do_davi["id"]
+
+    # Se o cliente voltar para a Ana, ela vê os planos dela encerrados, com o motivo no histórico.
+    assert taco.patch("/cliente/nutricionista", json={"crn": "CRN-3/12345"}, headers=headers_cliente).status_code == 200
+    planos_ana = {p["id"]: p["status"] for p in taco.get(url, headers=headers_ana).json["planos"]}
+    assert planos_ana == {ativo["id"]: "CONCLUIDO", rascunho["id"]: "CANCELADO"}
+    historico = taco.get(f"/profissional/planos/{ativo['id']}", headers=headers_ana).json["historico"]
+    assert historico[0]["tipo"] == "CONCLUSAO" and "trocou de nutricionista" in historico[0]["descricao"]
+    assert historico[0]["por"] is not None  # em nome da autora do plano
+    assert db.session.get(PlanoAlimentar, do_davi["id"]).status_plano == "CONCLUIDO"
+    assert taco.get("/cliente/plano", headers=headers_cliente).json["plano"] is None
+
+    # Remover o vínculo também encerra; dados antigos (plano ATIVO de outro nutricionista) não aparecem.
+    novo = taco.post(url, headers=headers_ana, json={"nome_plano": "Volta", "itens": itens, "ativar": True}).json
+    assert taco.patch("/cliente/nutricionista", json={"crn": None}, headers=headers_cliente).status_code == 200
+    assert db.session.get(PlanoAlimentar, novo["id"]).status_plano == "CONCLUIDO"
+    assert taco.get("/cliente/plano", headers=headers_cliente).json["plano"] is None
+    db.session.get(PlanoAlimentar, novo["id"]).status_plano = "ATIVO"  # como se fosse de antes da regra
+    db.session.get(Cliente, id_cliente).id_nutricionista = id_davi
+    db.session.commit()
+    assert taco.get("/cliente/plano", headers=headers_cliente).json["plano"] is None
+
+
 def test_plano_com_metas_nutricionais(taco):
     from models import MetaNutricionalPlano
 

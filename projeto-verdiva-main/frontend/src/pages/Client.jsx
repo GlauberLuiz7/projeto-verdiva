@@ -60,7 +60,10 @@ function NutricionistaPanel() {
   const mostrarFormulario = !atual || editando;
 
   async function vincular(crn) {
-    if (crn === null && !window.confirm('Remover o vínculo com seu nutricionista? Ele deixa de ver seu acompanhamento.')) return;
+    // O backend encerra os planos do nutricionista anterior (ver trocar_nutricionista).
+    if (crn === null && !window.confirm('Remover o vínculo com seu nutricionista? Ele deixa de ver seu acompanhamento e o plano alimentar dele é encerrado.')) return;
+    if (crn !== null && atual && atual.crn !== crn
+      && !window.confirm(`Trocar de nutricionista? O plano alimentar de ${atual.nome} será encerrado e ${atual.nome} deixa de ver seu acompanhamento.`)) return;
     setErro('');
     setSalvando(true);
     try {

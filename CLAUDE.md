@@ -241,12 +241,18 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Nos testes, `CADASTRO_EXIGE_CODIGO = False` no `ConfigTeste` (suíte antiga); os testes do PIN usam
     `ConfigComCodigo` (igual à produção, onde o padrão é exigir).
 - **Limite de tentativas de login** (desde 04/12/2026, `services/limite_login.py`, tabela `bloqueio_login`):
-  5 senhas erradas para o mesmo e-mail em 15 min bloqueiam aquele e-mail por 15 min; 20 erradas do mesmo IP (várias
-  contas) bloqueiam o IP por 15 min. Bloqueado = 429 "Tente de novo em N min ou use Esqueci minha senha", sem conferir
-  a senha. Login certo zera as falhas do e-mail; **redefinir a senha desbloqueia** (saída para quem teve a conta
-  trancada de propósito por outra pessoa). E-mail inexistente conta igual (não revela se existe). Chaves só como
-  hash sha256 (não guarda e-mail nem IP). IP vem de `X-Real-IP`/`X-Forwarded-For`, preenchidos pela Vercel.
-  Se a tabela faltar ou o banco falhar nesse ponto, o login segue sem limite: nunca derruba o login.
+  - **Por e-mail:** 5 senhas erradas em 15 min bloqueiam aquele e-mail por 15 min (429 "Tente de novo em N min ou use
+    Esqueci minha senha", sem conferir a senha). Login certo zera; **redefinir a senha desbloqueia** (saída para quem
+    teve a conta trancada de propósito). E-mail inexistente conta igual (não revela se existe). A chave **ignora
+    acentos e maiúsculas** ("Ána@" = "ana@"), como a collation `_ai_ci` do banco; antes cada grafia tinha contador próprio.
+  - **Por rede (IP):** 100 senhas erradas em 15 min bloqueiam o IP por 15 min, inclusive a senha certa, com mensagem
+    própria ("a partir desta rede", sem mandar redefinir a senha). Era 20: numa rede compartilhada (Wi-Fi da faculdade,
+    CGNAT) poucas pessoas errando travavam todo mundo (revisão de QA/segurança). Não libera a senha certa porque aí o
+    robô continuaria testando e saberia quando acertou.
+  - **IP:** o último endereço do `X-Forwarded-For` (a Vercel o grava e sobrescreve contra falsificação). `X-Real-IP`
+    não é usado: a Vercel não documenta que o protege.
+  - Soma das falhas no banco (`falhas = falhas + 1`), um commit por contador. Chaves só como hash sha256.
+  - Se a tabela faltar ou o banco falhar nesse ponto, o login segue sem limite: nunca derruba o login.
   - Por quê no banco e não na memória: na Vercel cada pedido pode cair numa instância diferente.
 - **Recuperação de senha:** só pede o e-mail e envia um código. Códigos (senha e vínculo) são guardados
   apenas como hash e expiram.
@@ -503,5 +509,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   como `+código+número` (migração 013, coluna `varchar(16)`); fonte de bandeiras para o Windows.
 - 2026-12-04 · `ec42db4` · Medidas caseiras exclusivas de quem criou (e dos clientes dele); nome único por
   profissional (migração 014, aplicada); conta excluída não deixa medidas visíveis para todos.
-- 2026-12-04 · (este commit) · Corrige o `ec42db4`: plano antigo com medida de outro profissional (ou sem autor) volta
+- 2026-12-04 · `23f8965` · Corrige o `ec42db4`: plano antigo com medida de outro profissional (ou sem autor) volta
   a poder ser salvo, e o cliente a registrar a refeição do plano.
+- 2026-12-04 · (este commit) · Limite de login: rede (IP) 20 → 100 com mensagem própria; e-mail sem acento/maiúscula na
+  chave; IP pelo último X-Forwarded-For; soma atômica das falhas. Sem migração.

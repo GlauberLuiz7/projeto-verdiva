@@ -2203,7 +2203,7 @@ def test_profissional_so_exclui_a_conta_sem_clientes_nem_historico(taco):
 # ---------------------------------------------------------------- limite de tentativas de login
 def _login(client, email, senha, ip="10.0.0.1"):
     return client.post("/auth/login", json={"email": email, "senha": senha, "tipo_usuario": "cliente"},
-                       headers={"X-Real-IP": ip})
+                       headers={"X-Forwarded-For": ip})
 
 
 def test_login_bloqueia_o_email_apos_5_senhas_erradas(client, monkeypatch):
@@ -2259,13 +2259,34 @@ def test_redefinir_a_senha_desbloqueia_o_login(client):
 
 
 def test_login_bloqueia_o_ip_que_testa_muitas_contas(client):
+    from services import limite_login
+
+    # 20 erros na mesma rede (uma turma) não travam ninguém: o limite da rede é contra ataque em massa.
     for numero in range(20):
         assert _login(client, f"pessoa{numero}@example.com", "x", ip="10.9.9.9").status_code == 401
-    assert _login(client, "mais-uma@example.com", "x", ip="10.9.9.9").status_code == 429
     dados = cliente_json()
     cadastrar(client, "cliente", dados)
+    assert _login(client, dados["email"], dados["senha"], ip="10.9.9.9").status_code == 200
+    for numero in range(20, limite_login.LIMITE_IP):
+        _login(client, f"pessoa{numero}@example.com", "x", ip="10.9.9.9")
+    r = _login(client, "mais-uma@example.com", "x", ip="10.9.9.9")
+    assert r.status_code == 429 and "desta rede" in r.json["erro"] and "Esqueci" not in r.json["erro"]
     assert _login(client, dados["email"], dados["senha"], ip="10.9.9.9").status_code == 429
     assert _login(client, dados["email"], dados["senha"], ip="10.1.1.1").status_code == 200  # outro IP entra
+    # O IP é o último do X-Forwarded-For (o que a Vercel grava); X-Real-IP e IPs antes dele não mudam nada.
+    assert client.post("/auth/login", json={"email": dados["email"], "senha": dados["senha"]},
+                       headers={"X-Forwarded-For": "1.2.3.4, 10.9.9.9"}).status_code == 429
+    assert client.post("/auth/login", json={"email": dados["email"], "senha": dados["senha"]},
+                       headers={"X-Forwarded-For": "10.9.9.9", "X-Real-IP": "5.5.5.5"}).status_code == 429
+
+
+def test_limite_de_login_ignora_acentos_e_maiusculas_do_email(client):
+    dados = cliente_json()
+    cadastrar(client, "cliente", dados)
+    for variacao in ("ána@example.com", "ANA@example.com", "àna@example.com", "âna@example.com", "Äna@example.com"):
+        assert _login(client, variacao, "senha-errada").status_code == 401
+    # As 5 grafias contaram juntas: o e-mail verdadeiro está bloqueado.
+    assert _login(client, dados["email"], dados["senha"], ip="10.7.7.7").status_code == 429
 
 
 def test_sem_tabela_de_bloqueio_o_login_segue_funcionando(client):

@@ -392,8 +392,10 @@ def login():
     except ValueError as exc:
         return _erro(str(exc), 400)
 
-    espera = limite_login.minutos_bloqueado(email)
-    if espera:
+    espera, motivo = limite_login.bloqueio(email)
+    if motivo == "ip":
+        return _erro(f"Muitas tentativas de login com senha errada a partir desta rede. Tente de novo em {espera} min.", 429)
+    if motivo:
         return _erro(f"Muitas tentativas de login com senha errada. Tente de novo em {espera} min "
                      "ou use \"Esqueci minha senha\".", 429)
 

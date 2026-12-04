@@ -3,6 +3,7 @@
 from models.alimento import Alimento, AlimentoNutriente, AlimentoPreparo, FonteAlimento, MedidaCaseira, Nutriente
 from models.analise_foto import AlimentoIdentificado, AnaliseFotoRefeicao
 from models.anamnese import CAMPOS_ANAMNESE, AnamneseNutricional
+from models.bloqueio_login import BloqueioLogin
 from models.avaliacao import LIMITES_AVALIACAO, LIMITES_MEDIDA, AvaliacaoNutricional, MedidaCorporal
 from models.cliente import Cliente
 from models.consentimento import Consentimento
@@ -26,6 +27,7 @@ __all__ = [
     "AnaliseFotoRefeicao",
     "AnamneseNutricional",
     "AvaliacaoNutricional",
+    "BloqueioLogin",
     "CAMPOS_ANAMNESE",
     "Cliente",
     "CodigoRecuperacaoSenha",

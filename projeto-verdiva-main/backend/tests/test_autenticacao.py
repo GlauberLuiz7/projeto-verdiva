@@ -2183,3 +2183,84 @@ def test_profissional_so_exclui_a_conta_sem_clientes_nem_historico(taco):
     assert medida.id_nutricionista is None  # a medida da TACO fica para todos, sem o autor
     assert models.CpfRegistro.query.filter_by(cpf=CPF_DAVI).count() == 0
     assert taco.get("/conta", headers=headers_davi).status_code == 404
+
+
+# ---------------------------------------------------------------- limite de tentativas de login
+def _login(client, email, senha, ip="10.0.0.1"):
+    return client.post("/auth/login", json={"email": email, "senha": senha, "tipo_usuario": "cliente"},
+                       headers={"X-Real-IP": ip})
+
+
+def test_login_bloqueia_o_email_apos_5_senhas_erradas(client, monkeypatch):
+    from services import limite_login
+
+    agora = [datetime(2026, 12, 4, 12, 0)]
+    monkeypatch.setattr(limite_login, "_agora", lambda: agora[0])
+    dados = cliente_json()
+    cadastrar(client, "cliente", dados)
+    email, senha = dados["email"], dados["senha"]
+
+    for _ in range(5):
+        assert _login(client, email, "senha-errada").status_code == 401
+    # Bloqueado: nem a senha certa entra, e a mensagem diz quanto falta.
+    bloqueado = _login(client, email, senha)
+    assert bloqueado.status_code == 429 and "15 min" in bloqueado.json["erro"]
+    assert _login(client, email.upper(), senha, ip="10.0.0.2").status_code == 429  # vale para o e-mail, de qualquer IP
+    # Outra conta, do mesmo IP, entra normalmente.
+    outra = cliente_json(cpf=CPF_BRUNO, email="bruno@example.com")
+    cadastrar(client, "cliente", outra)
+    assert _login(client, outra["email"], outra["senha"]).status_code == 200
+
+    # Passados 15 minutos, entra; o login certo zera as falhas.
+    agora[0] += timedelta(minutes=16)
+    assert _login(client, email, senha).status_code == 200
+    for _ in range(4):
+        assert _login(client, email, "senha-errada").status_code == 401
+    assert _login(client, email, senha).status_code == 200
+
+    # E-mail que não existe conta igual (não revela se a conta existe).
+    for _ in range(5):
+        assert _login(client, "ninguem@example.com", "x", ip="10.0.0.3").status_code == 401
+    assert _login(client, "ninguem@example.com", "x", ip="10.0.0.3").status_code == 429
+
+    # Só hashes no banco: nem o e-mail nem o IP aparecem.
+    from models import BloqueioLogin
+    chaves = " ".join(b.chave for b in BloqueioLogin.query.all())
+    assert "example.com" not in chaves and "10.0.0" not in chaves
+
+
+def test_redefinir_a_senha_desbloqueia_o_login(client):
+    dados = cliente_json()
+    cadastrar(client, "cliente", dados)
+    for _ in range(5):
+        _login(client, dados["email"], "senha-errada")
+    assert _login(client, dados["email"], dados["senha"]).status_code == 429
+
+    _, codigo = pedir_codigo(client)
+    token = verificar(client, codigo).json["token_redefinicao"]
+    assert client.post("/auth/senha/redefinir", json={"nova_senha": "minha-senha-nova"},
+                       headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert _login(client, dados["email"], "minha-senha-nova").status_code == 200
+
+
+def test_login_bloqueia_o_ip_que_testa_muitas_contas(client):
+    for numero in range(20):
+        assert _login(client, f"pessoa{numero}@example.com", "x", ip="10.9.9.9").status_code == 401
+    assert _login(client, "mais-uma@example.com", "x", ip="10.9.9.9").status_code == 429
+    dados = cliente_json()
+    cadastrar(client, "cliente", dados)
+    assert _login(client, dados["email"], dados["senha"], ip="10.9.9.9").status_code == 429
+    assert _login(client, dados["email"], dados["senha"], ip="10.1.1.1").status_code == 200  # outro IP entra
+
+
+def test_sem_tabela_de_bloqueio_o_login_segue_funcionando(client):
+    """Antes de rodar a migração 012, o login continua funcionando (só fica sem limite)."""
+    from sqlalchemy import text
+
+    db.session.execute(text("DROP TABLE bloqueio_login"))
+    db.session.commit()
+    dados = cliente_json()
+    cadastrar(client, "cliente", dados)
+    for _ in range(7):
+        assert _login(client, dados["email"], "senha-errada").status_code == 401
+    assert _login(client, dados["email"], dados["senha"]).status_code == 200

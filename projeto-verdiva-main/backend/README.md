@@ -4,7 +4,7 @@ Flask 3 + SQLAlchemy + JWT, conectado a um MySQL 8 **já criado por scripts SQL*
 
 ## 1. Banco de dados
 
-`sql/verdiva.sql` é o banco da Verdiva (30 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
+`sql/verdiva.sql` é o banco da Verdiva (31 tabelas) e o **único lugar onde o schema é alterado**: qualquer mudança de SQL entra dentro dele, no mesmo estilo do dump do Workbench. Ele já inclui `senha` (cliente e nutricionista), perfil de profissional com CRN opcional e único, as FKs de `alimento`, a tabela `consentimento_lgpd`, a `auth_password_reset_code` (códigos de recuperação de senha) e a `vinculo_cliente_codigo` (autorização do cliente para um profissional).
 
 **Atenção: ele tem `DROP TABLE`, então importar apaga os dados das tabelas** (cadastros de teste, por exemplo). Exporte antes o que quiser guardar.
 
@@ -30,6 +30,7 @@ Em um banco com dados, **nunca** importe o `verdiva.sql` (ele tem `DROP TABLE`).
 | `sql/009_plano_meta_nutricional.sql` | Cria `plano_meta_nutricional` (metas de kcal, proteínas, carboidratos, gorduras e fibras do plano alimentar; apagadas junto com o plano). **Rode antes de publicar** as metas: sem a tabela, os planos respondem 503. |
 | `sql/010_sequencia_id.sql` | Cria `sequencia_id` (último ID entregue em cada tabela; só cresce, então um ID apagado nunca volta). **Rode antes de publicar** o contador: sem a tabela, nenhum registro novo é gravado (503). |
 | `sql/011_remove_tabelas_sem_uso.sql` | Apaga 4 tabelas que o site nunca usou (`consulta`, `acompanhamento_nutricional`, `objetivo_nutricional`, `restricao_alimentar`). Rode o passo 1 (contagens) e só siga se forem todas 0. O banco fica com 30 tabelas. |
+| `sql/012_bloqueio_login.sql` | Cria `bloqueio_login` (tentativas de login erradas por e-mail e por IP, guardados só como hash). Sem ela o login funciona, mas sem limite. |
 
 **Rode a 003 antes de publicar a API que usa `cpf_registro`**: sem a tabela, os cadastros novos respondem 503.
 

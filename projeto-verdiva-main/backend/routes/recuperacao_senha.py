@@ -19,6 +19,7 @@ from extensions import db
 from models import Cliente, CodigoRecuperacaoSenha, Nutricionista
 from routes.autenticacao import EMAIL_RE, _texto
 from routes.comum import erro, json_body, tratar_banco
+from services import limite_login
 from services.codigos import codigo_confere, hash_codigo
 from services.email_service import email_configurado, send_email
 
@@ -214,4 +215,5 @@ def redefinir_senha():
 
     usuario.senha = generate_password_hash(nova_senha)
     db.session.commit()
+    limite_login.limpar_email(usuario.email)  # senha nova desbloqueia o login
     return jsonify(mensagem="Senha alterada. Entre com a nova senha."), 200

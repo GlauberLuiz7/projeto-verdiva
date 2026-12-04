@@ -133,7 +133,7 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 
 ## Banco de dados e migrações
 
-- **`sql/verdiva.sql`:** schema completo (30 tabelas desde a 011), estilo dump do Workbench. Tem `DROP TABLE`: serve só
+- **`sql/verdiva.sql`:** schema completo (31 tabelas: −4 na 011, +1 na 012), estilo dump do Workbench. Tem `DROP TABLE`: serve só
   para banco novo e vazio.
   - Toda mudança de schema entra nele **e** numa migração incremental.
   - Atualize `TOTAL_TABELAS_ESPERADO` em `scripts/verificar_banco.py` e a contagem no `backend/README.md`.
@@ -157,7 +157,9 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - `011_remove_tabelas_sem_uso.sql`: **apaga** `consulta`, `acompanhamento_nutricional`, `objetivo_nutricional` e
     `restricao_alimentar` (do modelo original; o site nunca as usou e nada aponta para elas). Única migração que apaga:
     rodar antes o passo 1 (contagens = 0). Decisão do Glauber em 04/12/2026. O código não depende dela (pode rodar
-    antes ou depois do push). Banco passa a 30 tabelas. **Ainda não aplicada em produção.**
+    antes ou depois do push). Banco passa a 30 tabelas. Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, pelo Navicat.
+  - `012_bloqueio_login.sql`: cria `bloqueio_login` (limite de tentativas de login). Sem ela o login funciona, mas sem
+    limite (fica no log). 31 tabelas. Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -226,6 +228,14 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - **Depende do e-mail (Gmail SMTP) funcionando:** se o envio falhar, ninguém consegue se cadastrar (503).
   - Nos testes, `CADASTRO_EXIGE_CODIGO = False` no `ConfigTeste` (suíte antiga); os testes do PIN usam
     `ConfigComCodigo` (igual à produção, onde o padrão é exigir).
+- **Limite de tentativas de login** (desde 04/12/2026, `services/limite_login.py`, tabela `bloqueio_login`):
+  5 senhas erradas para o mesmo e-mail em 15 min bloqueiam aquele e-mail por 15 min; 20 erradas do mesmo IP (várias
+  contas) bloqueiam o IP por 15 min. Bloqueado = 429 "Tente de novo em N min ou use Esqueci minha senha", sem conferir
+  a senha. Login certo zera as falhas do e-mail; **redefinir a senha desbloqueia** (saída para quem teve a conta
+  trancada de propósito por outra pessoa). E-mail inexistente conta igual (não revela se existe). Chaves só como
+  hash sha256 (não guarda e-mail nem IP). IP vem de `X-Real-IP`/`X-Forwarded-For`, preenchidos pela Vercel.
+  Se a tabela faltar ou o banco falhar nesse ponto, o login segue sem limite: nunca derruba o login.
+  - Por quê no banco e não na memória: na Vercel cada pedido pode cair numa instância diferente.
 - **Recuperação de senha:** só pede o e-mail e envia um código. Códigos (senha e vínculo) são guardados
   apenas como hash e expiram.
 - **"Meus dados" (`/conta`):** cada um edita os próprios dados (nome, e-mail, telefone, nascimento, CPF;
@@ -464,6 +474,8 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   e a busca por CRN não devolve mais o ID. Sem migração.
 - 2026-12-04 · `ddddc3c` · Plano é de quem o fez: trocar ou remover o nutricionista encerra os planos do
   anterior; o novo não vê nem edita os planos do outro. Sem migração.
-- 2026-12-04 · (este commit) · "Excluir minha conta" em "Meus dados" (senha + EXCLUIR): cliente apaga tudo;
+- 2026-12-04 · `f43ec47` · "Excluir minha conta" em "Meus dados" (senha + EXCLUIR): cliente apaga tudo;
   profissional só sem clientes nem histórico em clientes. Remove do schema as 4 tabelas sem uso
   (migração 011, 30 tabelas).
+- 2026-12-04 · (este commit) · Limite de tentativas de login (5 por e-mail / 20 por IP em 15 min → 15 min de bloqueio;
+  redefinir a senha desbloqueia): tabela `bloqueio_login` (migração 012, 31 tabelas). Migrações 011 e 012 aplicadas no TiDB pelo Glauber.

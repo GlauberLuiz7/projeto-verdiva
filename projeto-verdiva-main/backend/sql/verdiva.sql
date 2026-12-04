@@ -292,6 +292,22 @@ LOCK TABLES `avaliacao_nutricional` WRITE;
 UNLOCK TABLES;
 
 --
+-- Table structure for table `bloqueio_login`
+--
+
+DROP TABLE IF EXISTS `bloqueio_login`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `bloqueio_login` (
+  `chave` varchar(80) NOT NULL,
+  `falhas` int NOT NULL DEFAULT '0',
+  `primeira_falha` datetime NOT NULL,
+  `bloqueado_ate` datetime DEFAULT NULL,
+  PRIMARY KEY (`chave`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `cadastro_codigo_email`
 --
 

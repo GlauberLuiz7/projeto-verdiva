@@ -12,6 +12,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from extensions import db
 from models import Cliente, CodigoVerificacaoCadastro, Consentimento, CpfRegistro, Nutricionista
 from routes.comum import MSG_NUTRI_NAO_ENCONTRADO, nutricionista_por_crn
+from services import limite_login
 from services.codigos import codigo_confere, hash_codigo
 from services.email_service import email_configurado, send_email
 from validators import (
@@ -391,6 +392,11 @@ def login():
     except ValueError as exc:
         return _erro(str(exc), 400)
 
+    espera = limite_login.minutos_bloqueado(email)
+    if espera:
+        return _erro(f"Muitas tentativas de login com senha errada. Tente de novo em {espera} min "
+                     "ou use \"Esqueci minha senha\".", 429)
+
     try:
         correspondencias = []
         for tipo, modelo in (("cliente", Cliente), ("nutricionista", Nutricionista)):
@@ -401,8 +407,11 @@ def login():
                 correspondencias.append((tipo, usuario))
         # E-mails podem ser únicos em cada tabela, mas não há unicidade entre tabelas.
         if len(correspondencias) != 1:
+            if not correspondencias:  # senha errada ou e-mail inexistente (mesma resposta e mesma contagem)
+                limite_login.registrar_falha(email)
             return _erro("E-mail ou senha inválidos.", 401)
         tipo, usuario = correspondencias[0]
+        limite_login.limpar_email(email)
         identificador = usuario.id_cliente if tipo == "cliente" else usuario.id_nutricionista
         token = create_access_token(
             identity=f"{tipo}:{identificador}",

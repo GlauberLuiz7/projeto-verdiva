@@ -16,6 +16,7 @@ from models.recuperacao_senha import CodigoRecuperacaoSenha
 from models.verificacao_cadastro import CodigoVerificacaoCadastro
 from models.refeicao import HistoricoAlimentar, ItemRefeicao, Refeicao, ResumoNutricionalRefeicao
 from models.vinculo import CodigoVinculoCliente
+from models import ids_sequenciais  # noqa: E402,F401 - registra os IDs em sequência (sem os saltos do TiDB)
 
 __all__ = [
     "Alimento",

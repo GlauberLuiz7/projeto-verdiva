@@ -158,6 +158,13 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 - **Para testar uma migração sem tocar em nada real:** crie um banco temporário separado no MySQL local
   (ex.: `verdiva_teste_migracao`), carregue um schema antigo com dados, rode a migração 2×, confira e
   apague o banco.
+- **IDs em sequência, escolhidos pela aplicação** (`models/ids_sequenciais.py`). No TiDB Starter o banco desliga
+  quando fica parado e, ao religar, descarta os IDs reservados: mesmo com `AUTO_ID_CACHE=1` (já aplicado em todas as
+  tabelas) o AUTO_INCREMENT pulava de 4000 em 4000 (clientes 124002, 128002…). Agora, antes de gravar, a aplicação
+  usa o maior ID + 1, com fila por tabela (`GET_LOCK('verdiva_id_<tabela>')`, solta quando a conexão volta ao pool)
+  e `FOR UPDATE`. Testado no MySQL: 10 gravações simultâneas saíram 124006…124015, sem erro (só com `FOR UPDATE`
+  dava deadlock). Vale para toda tabela com PK inteira única que não é FK. Os IDs antigos com saltos continuam
+  (renumerar mexeria em todos os dados de produção; não feito).
 - **Datas:** `meta_hidratacao.atualizado_em` é gravado pela API em UTC; a API envia ISO com `+00:00`.
 
 ## Regras de negócio e decisões (com o porquê)
@@ -414,3 +421,5 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   validado na API (cadastro, "Meus dados" e cadastro de cliente pelo profissional).
 - 2026-12-04 · (este commit) · Metas nutricionais do plano (kcal, proteínas, carboidratos, gorduras, fibras) definidas
   antes das refeições, com comparativo planejado × meta: tabela `plano_meta_nutricional` (migração 009, 33 tabelas).
+- 2026-12-04 · (este commit) · IDs novos em sequência (maior ID + 1, com fila por tabela), sem os saltos de 4000 do
+  TiDB Starter. Sem migração.

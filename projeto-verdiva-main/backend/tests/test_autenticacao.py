@@ -1969,3 +1969,31 @@ def test_telefone_so_numeros_com_ddd_e_guardado_sem_mascara(client):
     headers_nutri = entrar(client, "bruno@example.com", "outra-senha-segura", "nutricionista")
     r = client.post("/profissional/clientes", headers=headers_nutri, json=novo_cliente_json(telefone="telefone"))
     assert r.status_code == 400
+
+
+def test_ids_em_sequencia_sem_os_saltos_do_tidb(taco):
+    """A aplicação escolhe o maior ID + 1 (no TiDB o AUTO_INCREMENT pula de 4000 em 4000)."""
+    from extensions import db
+    from models import FonteAlimento, Nutriente
+
+    with taco.application.app_context():
+        maior = db.session.query(db.func.max(Nutriente.id_nutriente)).scalar()
+        # Simula um salto antigo: o próximo deve continuar do maior, sem pular.
+        db.session.add(Nutriente(id_nutriente=maior + 4000, nome_nutriente="Teste salto", unidade_medida="g"))
+        db.session.commit()
+        # Vários na mesma gravação recebem números seguidos.
+        novos = [Nutriente(nome_nutriente=f"Teste {i}", unidade_medida="g") for i in range(3)]
+        db.session.add_all(novos)
+        db.session.commit()
+        assert [n.id_nutriente for n in novos] == [maior + 4001, maior + 4002, maior + 4003]
+        # Gravação seguinte consulta de novo o maior.
+        outro = Nutriente(nome_nutriente="Teste 4", unidade_medida="g")
+        db.session.add(outro)
+        db.session.commit()
+        assert outro.id_nutriente == maior + 4004
+        # Outra tabela tem o próprio contador (aqui, continua da fonte da TACO).
+        maior_fonte = db.session.query(db.func.max(FonteAlimento.id_fonte)).scalar()
+        fonte = FonteAlimento(nome_fonte="Outra fonte")
+        db.session.add(fonte)
+        db.session.commit()
+        assert fonte.id_fonte == maior_fonte + 1

@@ -38,11 +38,14 @@ TRANSICOES = {"ATIVO": "ATIVACAO", "CONCLUIDO": "CONCLUSAO", "CANCELADO": "CANCE
 # ---------------------------------------------------------------- itens (compartilhado com refeições)
 
 
-def validar_itens(lista, campos_extras):
+def validar_itens(lista, campos_extras, medidas_ja_usadas=()):
     """Valida a lista de itens (alimento + quantidade em g ou em medida caseira).
 
     `campos_extras(item)` valida os campos próprios de cada tipo (ex.: refeição e horário no plano)
     e devolve um dict. Devolve a lista de dicts prontos para criar os registros.
+    `medidas_ja_usadas`: ids de medidas aceitas além das do usuário, porque o registro de origem já as usa
+    (o plano sendo editado; o plano ativo, na refeição). Cobre medidas de outro profissional usadas antes de
+    04/12/2026 e as que ficaram sem autor: sem isso, o plano antigo não podia ser salvo de novo.
     """
     if not isinstance(lista, list) or not lista:
         raise ValueError("Adicione ao menos um alimento.")
@@ -62,6 +65,10 @@ def validar_itens(lista, campos_extras):
     medidas = {}
     for m in medidas_visiveis().filter(MedidaCaseira.id_alimento.in_(ids)):  # só as que o usuário pode usar
         medidas.setdefault(m.id_alimento, set()).add(m.id_medida_caseira)
+    extras = {i for i in medidas_ja_usadas if i is not None}
+    if extras:
+        for m in MedidaCaseira.query.filter(MedidaCaseira.id_medida_caseira.in_(extras), MedidaCaseira.id_alimento.in_(ids)):
+            medidas.setdefault(m.id_alimento, set()).add(m.id_medida_caseira)
 
     validados = []
     for item in lista:
@@ -376,7 +383,8 @@ def editar_plano(id_plano):
         data = json_body()
         cabecalho = _cabecalho(data)
         metas = _metas(data)
-        itens = validar_itens(data.get("itens"), _campos_item_plano)
+        ja_usadas = [i.id_medida_caseira for i in ItemPlanoAlimentar.query.filter_by(id_plano=plano.id_plano)]
+        itens = validar_itens(data.get("itens"), _campos_item_plano, ja_usadas)
     except ValueError as exc:
         return erro(str(exc), 400)
     for campo, valor in cabecalho.items():

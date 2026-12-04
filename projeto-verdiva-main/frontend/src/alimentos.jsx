@@ -60,6 +60,15 @@ export async function itemDeAlimento(alimento, extras = {}) {
   return { chave: `${alimento.id}-${Date.now()}-${Math.random()}`, alimento, medidas, quantidade: '', unidade_medida: 'g', id_medida_caseira: null, ...extras };
 }
 
+/** Inclui na lista a medida que o item salvo usa, se ela não vier mais no alimento (medida de outro profissional
+ * usada antes de 04/12/2026, ou de conta excluída): assim o item continua aparecendo em medida, não em gramas. */
+function comMedidaDoRegistro(medidas, registro) {
+  const id = registro.id_medida_caseira;
+  if (registro.unidade_medida !== 'medida' || !id || medidas.some((m) => m.id === id)) return medidas;
+  if (!registro.medida || !registro.gramas || !Number(registro.quantidade)) return medidas;
+  return [...medidas, { id, descricao: registro.medida, quantidade_g: registro.gramas / Number(registro.quantidade) }];
+}
+
 /** Converte um item salvo (vindo da API) de volta para o formulário de edição. */
 export async function itemDeRegistro(registro, extras = {}) {
   let detalhe = null;
@@ -71,7 +80,7 @@ export async function itemDeRegistro(registro, extras = {}) {
   return {
     chave: `${registro.id_alimento}-${Date.now()}-${Math.random()}`,
     alimento: detalhe ? { id: detalhe.id, nome: detalhe.nome, por_100g: detalhe.por_100g } : { id: registro.id_alimento, nome: registro.alimento, por_100g: {} },
-    medidas: detalhe?.medidas ?? [],
+    medidas: comMedidaDoRegistro(detalhe?.medidas ?? [], registro),
     quantidade: String(registro.quantidade),
     unidade_medida: registro.unidade_medida,
     id_medida_caseira: registro.id_medida_caseira,

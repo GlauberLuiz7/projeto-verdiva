@@ -24,6 +24,7 @@ from models import (
     Cliente,
     FotoRefeicao,
     HistoricoAlimentar,
+    ItemPlanoAlimentar,
     ItemRefeicao,
     Refeicao,
     ResumoNutricionalRefeicao,
@@ -167,7 +168,9 @@ def registrar_refeicao():
         nome = _texto(data, "nome_refeicao", 50)
         momento = _data_hora(data)
         observacoes = _texto_opcional(data, "observacoes", 2000)
-        itens = validar_itens(data.get("itens"), _campos_item_refeicao)
+        plano = plano_ativo(db.session.get(Cliente, g.usuario_id))
+        do_plano = [i.id_medida_caseira for i in ItemPlanoAlimentar.query.filter_by(id_plano=plano.id_plano)] if plano else []
+        itens = validar_itens(data.get("itens"), _campos_item_refeicao, do_plano)
         token_ia = data.get("analise_ia")
         analise = ia_foto.ler_analise(token_ia, g.usuario_id) if token_ia else None
         foto = _foto_para_guardar(data.get("foto")) if data.get("foto") is not None else None

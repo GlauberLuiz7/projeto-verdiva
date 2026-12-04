@@ -2325,3 +2325,43 @@ def test_medida_caseira_e_de_quem_criou_e_dos_clientes_dele(taco):
     # A refeição antiga que a usa continua mostrando a medida.
     [refeicao] = taco.get("/cliente/refeicoes", headers=headers_cliente_ana).json["refeicoes"]
     assert refeicao["itens"][0]["gramas"] == 160.0
+
+
+def test_plano_antigo_com_medida_de_outro_profissional_continua_editavel(taco):
+    """Antes de 04/12/2026 as medidas eram de todos: um plano pode usar a medida de outro profissional
+    (ou uma sem autor). Ele precisa continuar podendo ser salvo, e o cliente registrar a refeição dele."""
+    from models import ItemPlanoAlimentar, MedidaCaseira
+
+    id_ana, headers_ana = criar_nutricionista_logado(taco)
+    id_davi, headers_davi = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    id_cliente, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_ana)
+    [arroz] = achar(taco, headers_ana, "arroz integral cozido")
+    do_davi = taco.post(f"/alimentos/{arroz['id']}/medidas", headers=headers_davi, json={"descricao": "1 colher", "quantidade_g": 25}).json
+    plano = taco.post(f"/profissional/clientes/{id_cliente}/planos", headers=headers_ana, json={"nome_plano": "P", "ativar": True,
+        "itens": [{"nome_refeicao": "Almoço", "id_alimento": arroz["id"], "quantidade": 100}]}).json
+    # Simula o dado antigo: o item do plano da Ana usa a medida do Davi.
+    item = ItemPlanoAlimentar.query.filter_by(id_plano=plano["id"]).one()
+    item.unidade_medida, item.quantidade, item.id_medida_caseira = "medida", 2, do_davi["id"]
+    db.session.commit()
+
+    detalhe = taco.get(f"/profissional/planos/{plano['id']}", headers=headers_ana).json
+    salvo = detalhe["refeicoes"][0]["itens"][0]
+    assert salvo["medida"] == "1 colher" and salvo["gramas"] == 50.0
+    itens = [{"nome_refeicao": "Almoço", "id_alimento": arroz["id"], "quantidade": 2, "unidade_medida": "medida",
+              "id_medida_caseira": do_davi["id"]}]
+    r = taco.put(f"/profissional/planos/{plano['id']}", headers=headers_ana, json={"nome_plano": "P", "itens": itens})
+    assert r.status_code == 200, r.json
+    # A cliente registra a refeição preenchida pelo plano.
+    r = taco.post("/cliente/refeicoes", headers=headers_cliente, json={"nome_refeicao": "Almoço", "itens": [
+        {"id_alimento": arroz["id"], "quantidade": 2, "unidade_medida": "medida", "id_medida_caseira": do_davi["id"]}]})
+    assert r.status_code == 201, r.json
+    # Mesmo sem autor (conta excluída) continua valendo nesse plano.
+    db.session.get(MedidaCaseira, do_davi["id"]).id_nutricionista = None
+    db.session.commit()
+    assert taco.put(f"/profissional/planos/{plano['id']}", headers=headers_ana, json={"nome_plano": "P", "itens": itens}).status_code == 200
+    # Mas não vale num plano novo nem para outro cliente.
+    r = taco.post(f"/profissional/clientes/{id_cliente}/planos", headers=headers_ana, json={"nome_plano": "Novo", "itens": itens})
+    assert r.status_code == 400
+    _, headers_outro = criar_cliente_logado(taco, cpf=CPF_CARLA, email="carla@example.com")
+    r = taco.post("/cliente/refeicoes", headers=headers_outro, json={"nome_refeicao": "Almoço", "itens": itens[:1]})
+    assert r.status_code == 400

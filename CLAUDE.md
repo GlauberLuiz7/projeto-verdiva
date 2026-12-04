@@ -315,7 +315,10 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     TACO lê `alimento`; se uma coluna nova faltasse no banco, a busca quebraria para todos.
 - **Medidas caseiras são de quem criou** (desde 04/12/2026, `medidas_visiveis` em `routes/alimentos.py`): cada
   profissional vê e usa só as próprias medidas ("1 concha = 80 g"); o cliente vê as do nutricionista dele. Medida
-  sem autor (de conta excluída, mantida só porque um plano/refeição antigo a usa) não aparece para ninguém. Plano e refeição recusam (400) medida de outro. Nome único por alimento **e** por
+  sem autor (de conta excluída, mantida só porque um plano/refeição antigo a usa) não aparece para ninguém.
+  Exceção: ao **salvar de novo** um plano, valem também as medidas que ele já usava, e na refeição do cliente as do
+  plano ativo dele (`medidas_ja_usadas` em `validar_itens`); a tela mostra essa medida a partir do próprio item.
+  Por quê: planos de antes de 04/12 podem usar a medida de outro profissional e deixavam de poder ser salvos (QA). Plano e refeição recusam (400) medida de outro. Nome único por alimento **e** por
   profissional (migração 014). Por quê: antes todas apareciam para todos, um profissional podia usar a medida errada
   de outro e não conseguia criar uma com o mesmo nome (achado da revisão de QA).
   - O formulário e o detalhe abrem **acima** da lista. Antes abriam no fim da página e o botão parecia não
@@ -423,7 +426,6 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 - **Dados antigos:** CPFs repetidos de antes da regra continuam (a migração 003 lista); metas de água
   antigas podem ter a hora deslocada.
 - **Pequenos:**
-  - `formatarDataHora` não força o fuso de Brasília.
   - Falta `favicon` (404).
   - O `backend/README.md` cita `.env.example`, que não existe no backend.
   - Sem modo escuro.
@@ -499,5 +501,7 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   redefinir a senha desbloqueia): tabela `bloqueio_login` (migração 012, 31 tabelas). Migrações 011 e 012 aplicadas no TiDB pelo Glauber.
 - 2026-12-04 · `57dc2a0` · Telefone com seletor de país (bandeira + código, Brasil por padrão); exterior guardado
   como `+código+número` (migração 013, coluna `varchar(16)`); fonte de bandeiras para o Windows.
-- 2026-12-04 · (este commit) · Medidas caseiras exclusivas de quem criou (e dos clientes dele); nome único por
+- 2026-12-04 · `ec42db4` · Medidas caseiras exclusivas de quem criou (e dos clientes dele); nome único por
   profissional (migração 014, aplicada); conta excluída não deixa medidas visíveis para todos.
+- 2026-12-04 · (este commit) · Corrige o `ec42db4`: plano antigo com medida de outro profissional (ou sem autor) volta
+  a poder ser salvo, e o cliente a registrar a refeição do plano.

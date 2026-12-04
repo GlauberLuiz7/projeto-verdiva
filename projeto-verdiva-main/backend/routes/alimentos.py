@@ -1,7 +1,7 @@
 """Base de alimentos (RF07): consulta da TACO e de alimentos próprios, com nutrientes e medidas caseiras.
 
 Visibilidade: todos veem os alimentos importados (TACO). Um alimento cadastrado por um profissional
-só aparece para ele e para os clientes dele. Medidas caseiras de um alimento são compartilhadas.
+só aparece para ele e para os clientes dele. Medidas caseiras também: cada profissional tem as suas.
 """
 
 from decimal import Decimal, InvalidOperation

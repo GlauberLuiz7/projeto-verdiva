@@ -23,6 +23,7 @@ from routes.autenticacao import EMAIL_RE, MSG_CPF_EM_USO, _senha_confere, _texto
 from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_em_anos, normalizar_crn, normalizar_telefone
 from routes.comum import erro, foto_data_url, json_body, tratar_banco
 from security import papel_requerido
+from services import exclusao_conta
 
 conta_bp = Blueprint("conta", __name__, url_prefix="/conta")
 LIMITE_FOTO_BYTES = 300 * 1024
@@ -218,3 +219,40 @@ def remover_foto():
         db.session.delete(foto)
         db.session.commit()
     return jsonify(foto=None), 200
+
+
+@conta_bp.post("/excluir")
+@papel_requerido("cliente", "nutricionista")
+@tratar_banco
+def excluir_conta():
+    """Exclui a conta logada e os dados dela (LGPD). Corpo: {"senha": "...", "confirmacao": "EXCLUIR"}.
+
+    Pede a senha e a palavra EXCLUIR para ninguém apagar por engano (ou com o celular de outra pessoa
+    destravado). Regras do que é apagado em services/exclusao_conta.py. O token continua válido até
+    expirar, mas a conta não existe mais e os IDs nunca são reaproveitados.
+    """
+    _, usuario = _usuario_logado()
+    if usuario is None:
+        return erro("Usuário não encontrado.", 404)
+    try:
+        data = json_body()
+        senha = data.get("senha")
+        if not isinstance(senha, str) or not senha:
+            raise ValueError("Informe sua senha para excluir a conta.")
+        if str(data.get("confirmacao", "")).strip().upper() != exclusao_conta.CONFIRMACAO:
+            raise ValueError(f"Digite {exclusao_conta.CONFIRMACAO} para confirmar a exclusão.")
+    except ValueError as exc:
+        return erro(str(exc), 400)
+    if not _senha_confere(usuario.senha, senha):
+        return erro("Senha incorreta.", 403)
+
+    if g.tipo_usuario == "cliente":
+        exclusao_conta.apagar_cliente(usuario)
+    else:
+        motivo = exclusao_conta.motivo_para_manter_profissional(usuario)
+        if motivo:
+            return erro(motivo, 409)
+        exclusao_conta.apagar_profissional(usuario)
+    db.session.commit()
+    current_app.logger.info("Conta excluída pelo próprio usuário (%s)", g.tipo_usuario)
+    return jsonify(excluida=True), 200

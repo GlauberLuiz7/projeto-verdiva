@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { obterMinhaConta, removerMinhaFoto, salvarMinhaConta, salvarMinhaFoto } from '../api.js';
+import { clearAccessToken, excluirMinhaConta, obterMinhaConta, removerMinhaFoto, salvarMinhaConta, salvarMinhaFoto } from '../api.js';
 import { Avatar, CAMPO_TELEFONE, digitosTelefone, ErrorMessage, formatarCpf, formatarTelefone, Loading, mostrarTelefone } from '../components.jsx';
 import { useAuth } from '../context.jsx';
 import { EditorFoto } from '../EditorFoto.jsx';
@@ -215,12 +215,90 @@ function MeusDados() {
   );
 }
 
+/** "Excluir minha conta" (LGPD): fechado por padrão; pede a senha e a palavra EXCLUIR. */
+function ExcluirConta({ ehCliente }) {
+  const { onLogout } = useAuth();
+  const [aberto, setAberto] = useState(false);
+  const [senha, setSenha] = useState('');
+  const [confirmacao, setConfirmacao] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
+  const [erro, setErro] = useState('');
+  const confirmado = confirmacao.trim().toUpperCase() === 'EXCLUIR';
+
+  async function excluir(event) {
+    event.preventDefault();
+    if (!confirmado || !senha) return;
+    setErro('');
+    setExcluindo(true);
+    try {
+      await excluirMinhaConta(senha, confirmacao);
+    } catch (requestError) {
+      setErro(requestError.message);
+      setExcluindo(false);
+      return;
+    }
+    clearAccessToken(); // a conta não existe mais: sai sem chamar a API
+    window.alert('Sua conta foi excluída.');
+    onLogout();
+  }
+
+  function fechar() {
+    setAberto(false);
+    setSenha('');
+    setConfirmacao('');
+    setErro('');
+  }
+
+  return (
+    <section className="panel excluir-conta">
+      <div className="panel-head"><h3>Excluir minha conta</h3></div>
+      {!aberto ? (
+        <>
+          <p className="date">
+            {ehCliente
+              ? 'Apaga sua conta e todos os seus dados: refeições e fotos, avaliações, anamneses, planos e meta de água. Não dá para desfazer.'
+              : 'Apaga sua conta, seus alimentos próprios e seus dados. Só é possível quando você não tem clientes nem registros no histórico de clientes. Não dá para desfazer.'}
+          </p>
+          <div className="form-actions">
+            <button className="btn btn-perigo btn-inline" type="button" onClick={() => setAberto(true)}>Excluir minha conta…</button>
+          </div>
+        </>
+      ) : (
+        <form onSubmit={excluir}>
+          <p className="form-message error" role="alert">
+            {ehCliente
+              ? 'Tudo será apagado: refeições e fotos, avaliações, anamneses, planos, meta de água e foto de perfil. Seu nutricionista também deixa de ver esses dados.'
+              : 'Sua conta, seus alimentos próprios e seus dados serão apagados.'}
+            {' '}Isso não pode ser desfeito.
+          </p>
+          <ErrorMessage>{erro}</ErrorMessage>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="excluir-senha">Sua senha</label>
+              <input id="excluir-senha" type="password" autoComplete="current-password" required value={senha} onChange={(event) => setSenha(event.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="excluir-confirmacao">Digite EXCLUIR para confirmar</label>
+              <input id="excluir-confirmacao" autoComplete="off" autoCapitalize="characters" required value={confirmacao} onChange={(event) => setConfirmacao(event.target.value)} />
+            </div>
+          </div>
+          <div className="form-actions">
+            <button className="btn btn-perigo btn-inline" type="submit" disabled={excluindo || !confirmado || !senha}>{excluindo ? 'Excluindo…' : 'Excluir definitivamente'}</button>
+            <button className="btn btn-outline btn-inline" type="button" disabled={excluindo} onClick={fechar}>Cancelar</button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export function ClientAccount({ current }) {
   return (
     <ClientLayout current={current}>
       <h1 style={{ fontSize: 26 }}>Meus dados</h1>
       <p className="date" style={{ marginTop: 6 }}>Confira e atualize suas informações pessoais</p>
       <MeusDados />
+      <ExcluirConta ehCliente />
       <LinksLegais />
     </ClientLayout>
   );
@@ -231,6 +309,7 @@ export function ProfessionalAccount({ current }) {
     <ProfessionalLayout current={current}>
       <div className="page-head"><div><h1>Meus dados</h1><p className="date">Confira e atualize suas informações pessoais</p></div></div>
       <MeusDados />
+      <ExcluirConta ehCliente={false} />
       <LinksLegais />
     </ProfessionalLayout>
   );

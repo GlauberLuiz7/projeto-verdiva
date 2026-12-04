@@ -2088,3 +2088,98 @@ def test_conta_apagada_nao_empresta_o_id_nem_o_token_para_a_conta_nova(client):
     assert id_carla != id_ana
     eu = client.get("/auth/me", headers=headers_ana)
     assert eu.status_code != 200 or eu.json.get("email") != "carla@example.com"
+
+
+# ---------------------------------------------------------------- exclusão da própria conta (LGPD)
+EXCLUIR = {"senha": "uma-senha-segura", "confirmacao": "EXCLUIR"}
+
+
+def test_cliente_exclui_a_conta_e_todos_os_dados(taco, monkeypatch):
+    import base64
+
+    from sqlalchemy import text
+
+    import models
+
+    db.session.execute(text("PRAGMA foreign_keys=ON"))  # FKs barram como no MySQL/TiDB
+    id_nutri, headers_nutri = criar_nutricionista_logado(taco)
+    id_cliente, headers = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    # Dados em todas as tabelas do cliente: refeição por foto (com a foto), refeição manual, avaliação,
+    # anamnese, plano com metas, meta de água e foto de perfil.
+    assert _refeicao_por_foto(taco, headers, monkeypatch, foto=FOTO_JPEG).status_code == 201
+    arroz = achar(taco, headers_nutri, "arroz integral cozido")[0]
+    assert taco.post("/cliente/refeicoes", headers=headers, json={"nome_refeicao": "Lanche", "itens": [
+        {"id_alimento": arroz["id"], "quantidade": 50, "unidade_medida": "g"}]}).status_code == 201
+    base = f"/profissional/clientes/{id_cliente}"
+    assert taco.post(f"{base}/avaliacoes", json={"peso": 70, "altura": 165, "cintura": 80}, headers=headers_nutri).status_code == 201
+    assert taco.post(f"{base}/anamnese", json={"historico_saude": "Cansaço"}, headers=headers_nutri).status_code == 201
+    assert taco.post(f"{base}/planos", headers=headers_nutri, json={"nome_plano": "P", "ativar": True, "metas": {"calorias": 1800},
+        "itens": [{"nome_refeicao": "Almoço", "id_alimento": arroz["id"], "quantidade": 100}]}).status_code == 201
+    assert taco.put(f"{base}/meta-agua", headers=headers_nutri, json={"litros": 2}).status_code == 200
+    jpeg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0" + b"0" * 200 + b"\xff\xd9").decode()
+    assert taco.put("/conta/foto", headers=headers, json={"imagem": jpeg}).status_code == 200
+
+    # Confirmação: sem senha, senha errada e sem a palavra EXCLUIR, nada acontece.
+    url = "/conta/excluir"
+    assert taco.post(url, headers=headers, json={"confirmacao": "EXCLUIR"}).status_code == 400
+    assert taco.post(url, headers=headers, json={"senha": "uma-senha-segura", "confirmacao": "sim"}).status_code == 400
+    assert taco.post(url, headers=headers, json={**EXCLUIR, "senha": "errada"}).status_code == 403
+    assert taco.post(url, json=EXCLUIR).status_code == 401
+    assert db.session.get(Cliente, id_cliente) is not None
+
+    r = taco.post(url, headers=headers, json={**EXCLUIR, "confirmacao": " excluir "})
+    assert r.status_code == 200, r.json
+    db.session.execute(text("PRAGMA foreign_keys=OFF"))
+    db.session.expire_all()
+    for modelo in ("Cliente", "Refeicao", "ItemRefeicao", "ResumoNutricionalRefeicao", "AnaliseFotoRefeicao",
+                   "AlimentoIdentificado", "FotoRefeicao", "AvaliacaoNutricional", "MedidaCorporal",
+                   "AnamneseNutricional", "PlanoAlimentar", "ItemPlanoAlimentar", "MetaNutricionalPlano",
+                   "HistoricoPlanoAlimentar", "MetaHidratacao", "FotoPerfil"):
+        assert getattr(models, modelo).query.count() == 0, modelo
+    assert models.Consentimento.query.filter_by(tipo_usuario="cliente").count() == 0
+    assert models.CpfRegistro.query.filter_by(tipo_usuario="cliente").count() == 0
+    assert db.session.get(models.Nutricionista, id_nutri) is not None  # o nutricionista continua
+
+    # O token antigo não acessa mais nada e o login falha; CPF e e-mail ficam livres para um novo cadastro.
+    assert taco.get("/conta", headers=headers).status_code == 404
+    assert taco.post("/auth/login", json={"email": "ana@example.com", "senha": "uma-senha-segura"}).status_code == 401
+    novo_id = cadastrar(taco, "cliente", cliente_json())
+    assert novo_id != id_cliente
+
+
+def test_profissional_so_exclui_a_conta_sem_clientes_nem_historico(taco):
+    import models
+
+    id_nutri, headers = criar_nutricionista_logado(taco)
+    id_cliente, headers_cliente = criar_cliente_logado(taco, id_nutricionista=id_nutri)
+    url = "/conta/excluir"
+    excluir = {"senha": "outra-senha-segura", "confirmacao": "EXCLUIR"}
+
+    # Com cliente vinculado: recusa.
+    r = taco.post(url, headers=headers, json=excluir)
+    assert r.status_code == 409 and "clientes vinculados" in r.json["erro"]
+    # O cliente remove o vínculo, mas a avaliação feita por ele é histórico do cliente: continua recusando.
+    assert taco.post(f"/profissional/clientes/{id_cliente}/avaliacoes", json={"peso": 70, "altura": 165},
+                     headers=headers).status_code == 201
+    assert taco.patch("/cliente/nutricionista", json={"crn": None}, headers=headers_cliente).status_code == 200
+    r = taco.post(url, headers=headers, json=excluir)
+    assert r.status_code == 409 and "histórico" in r.json["erro"]
+    assert db.session.get(models.Nutricionista, id_nutri) is not None
+
+    # Outro profissional, sem histórico: exclui, com alimento próprio e medida caseira.
+    id_davi, headers_davi = criar_nutricionista_logado(taco, cpf=CPF_DAVI, email="davi@example.com", crn="CRN-3 54321")
+    proprio = taco.post("/alimentos", headers=headers_davi, json={
+        "nome": "Bolo do Davi", "categoria": "Receitas", "nutrientes": {"Energia": 280}}).json
+    arroz = achar(taco, headers_davi, "arroz integral cozido")[0]
+    assert taco.post(f"/alimentos/{arroz['id']}/medidas", headers=headers_davi,
+                     json={"descricao": "1 concha", "quantidade_g": 80}).status_code == 201
+    assert taco.post(url, headers=headers_davi, json={**excluir, "senha": "x"}).status_code == 403
+    r = taco.post(url, headers=headers_davi, json=excluir)
+    assert r.status_code == 200, r.json
+    db.session.expire_all()
+    assert db.session.get(models.Nutricionista, id_davi) is None
+    assert db.session.get(models.Alimento, proprio["id"]) is None
+    medida = models.MedidaCaseira.query.filter_by(descricao="1 concha").one()
+    assert medida.id_nutricionista is None  # a medida da TACO fica para todos, sem o autor
+    assert models.CpfRegistro.query.filter_by(cpf=CPF_DAVI).count() == 0
+    assert taco.get("/conta", headers=headers_davi).status_code == 404

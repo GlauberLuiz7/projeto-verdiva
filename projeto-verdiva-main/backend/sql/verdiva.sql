@@ -39,38 +39,6 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
--- Table structure for table `acompanhamento_nutricional`
---
-
-DROP TABLE IF EXISTS `acompanhamento_nutricional`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `acompanhamento_nutricional` (
-  `id_acompanhamento` int NOT NULL AUTO_INCREMENT,
-  `id_cliente` int NOT NULL,
-  `id_nutricionista` int NOT NULL,
-  `data_acompanhamento` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `evolucao` text,
-  `dificuldades` text,
-  `observacoes` text,
-  PRIMARY KEY (`id_acompanhamento`),
-  KEY `fk_acomp_cliente` (`id_cliente`),
-  KEY `fk_acomp_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_acomp_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_acomp_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `acompanhamento_nutricional`
---
-
-LOCK TABLES `acompanhamento_nutricional` WRITE;
-/*!40000 ALTER TABLE `acompanhamento_nutricional` DISABLE KEYS */;
-/*!40000 ALTER TABLE `acompanhamento_nutricional` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `alimento`
 --
 
@@ -414,41 +382,6 @@ CREATE TABLE `consentimento_lgpd` (
 LOCK TABLES `consentimento_lgpd` WRITE;
 /*!40000 ALTER TABLE `consentimento_lgpd` DISABLE KEYS */;
 /*!40000 ALTER TABLE `consentimento_lgpd` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `consulta`
---
-
-DROP TABLE IF EXISTS `consulta`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `consulta` (
-  `id_consulta` int NOT NULL AUTO_INCREMENT,
-  `id_cliente` int NOT NULL,
-  `id_nutricionista` int NOT NULL,
-  `data_hora` datetime NOT NULL,
-  `duracao_minutos` int DEFAULT '60',
-  `status_consulta` enum('AGENDADA','REALIZADA','CANCELADA','FALTOU') NOT NULL DEFAULT 'AGENDADA',
-  `motivo` text,
-  `observacoes` text,
-  `data_criacao` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_consulta`),
-  KEY `fk_consulta_cliente` (`id_cliente`),
-  KEY `fk_consulta_nutricionista` (`id_nutricionista`),
-  CONSTRAINT `fk_consulta_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `fk_consulta_nutricionista` FOREIGN KEY (`id_nutricionista`) REFERENCES `nutricionista` (`id_nutricionista`) ON DELETE RESTRICT ON UPDATE CASCADE,
-  CONSTRAINT `chk_duracao_consulta` CHECK ((`duracao_minutos` > 0))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `consulta`
---
-
-LOCK TABLES `consulta` WRITE;
-/*!40000 ALTER TABLE `consulta` DISABLE KEYS */;
-/*!40000 ALTER TABLE `consulta` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -833,38 +766,6 @@ LOCK TABLES `nutriente` WRITE;
 UNLOCK TABLES;
 
 --
--- Table structure for table `objetivo_nutricional`
---
-
-DROP TABLE IF EXISTS `objetivo_nutricional`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `objetivo_nutricional` (
-  `id_objetivo` int NOT NULL AUTO_INCREMENT,
-  `id_cliente` int NOT NULL,
-  `tipo_objetivo` enum('PERDA_DE_PESO','GANHO_DE_PESO','GANHO_DE_MASSA_MAGRA','REEDUCACAO_ALIMENTAR','MANUTENCAO','OUTRO') NOT NULL,
-  `descricao` text,
-  `data_inicio` date NOT NULL,
-  `data_fim` date DEFAULT NULL,
-  `status_objetivo` enum('ATIVO','CONCLUIDO','CANCELADO') NOT NULL DEFAULT 'ATIVO',
-  `data_registro` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id_objetivo`),
-  KEY `fk_objetivo_cliente` (`id_cliente`),
-  CONSTRAINT `fk_objetivo_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE,
-  CONSTRAINT `chk_periodo_objetivo` CHECK (((`data_fim` is null) or (`data_fim` >= `data_inicio`)))
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `objetivo_nutricional`
---
-
-LOCK TABLES `objetivo_nutricional` WRITE;
-/*!40000 ALTER TABLE `objetivo_nutricional` DISABLE KEYS */;
-/*!40000 ALTER TABLE `objetivo_nutricional` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `plano_alimentar`
 --
 
@@ -978,36 +879,6 @@ CREATE TABLE `refeicao` (
 LOCK TABLES `refeicao` WRITE;
 /*!40000 ALTER TABLE `refeicao` DISABLE KEYS */;
 /*!40000 ALTER TABLE `refeicao` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
--- Table structure for table `restricao_alimentar`
---
-
-DROP TABLE IF EXISTS `restricao_alimentar`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `restricao_alimentar` (
-  `id_restricao` int NOT NULL AUTO_INCREMENT,
-  `id_cliente` int NOT NULL,
-  `tipo_restricao` enum('ALERGIA','INTOLERANCIA','RESTRICAO','PREFERENCIA') NOT NULL,
-  `descricao` varchar(255) NOT NULL,
-  `observacoes` text,
-  `data_registro` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `ativo` tinyint(1) NOT NULL DEFAULT '1',
-  PRIMARY KEY (`id_restricao`),
-  KEY `fk_restricao_cliente` (`id_cliente`),
-  CONSTRAINT `fk_restricao_cliente` FOREIGN KEY (`id_cliente`) REFERENCES `cliente` (`id_cliente`) ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `restricao_alimentar`
---
-
-LOCK TABLES `restricao_alimentar` WRITE;
-/*!40000 ALTER TABLE `restricao_alimentar` DISABLE KEYS */;
-/*!40000 ALTER TABLE `restricao_alimentar` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --

@@ -133,7 +133,7 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 
 ## Banco de dados e migrações
 
-- **`sql/verdiva.sql`:** schema completo (30 tabelas), estilo dump do Workbench. Tem `DROP TABLE`: serve só
+- **`sql/verdiva.sql`:** schema completo (30 tabelas desde a 011), estilo dump do Workbench. Tem `DROP TABLE`: serve só
   para banco novo e vazio.
   - Toda mudança de schema entra nele **e** numa migração incremental.
   - Atualize `TOTAL_TABELAS_ESPERADO` em `scripts/verificar_banco.py` e a contagem no `backend/README.md`.
@@ -154,6 +154,10 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     `plano_alimentar`). Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, pelo Navicat, antes do push.
   - `010_sequencia_id.sql`: cria `sequencia_id` (contador de IDs por tabela). Aplicada em produção (TiDB) em 04/12/2026 pelo Glauber, antes do push.
     Sem ela, nenhum registro novo é gravado (503).
+  - `011_remove_tabelas_sem_uso.sql`: **apaga** `consulta`, `acompanhamento_nutricional`, `objetivo_nutricional` e
+    `restricao_alimentar` (do modelo original; o site nunca as usou e nada aponta para elas). Única migração que apaga:
+    rodar antes o passo 1 (contagens = 0). Decisão do Glauber em 04/12/2026. O código não depende dela (pode rodar
+    antes ou depois do push). Banco passa a 30 tabelas. **Ainda não aplicada em produção.**
 - **Para aplicar:** Workbench/Navicat (selecionar o schema e executar o arquivo) ou
   `mysql -h <host> -u <usuario> -p <banco> < backend/sql/00X_*.sql`. Depois rode
   `python scripts/verificar_banco.py`.
@@ -322,6 +326,17 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Em 30/11 todos os "flash" completos davam 503 e levavam a análise a 43 s; os **lite** respondiam em ~1,6 s
     com o mesmo resultado (5 alimentos, gramas e confiança iguais). Por isso o padrão começa pelo lite.
 - **Logout:** confirma ("Deseja sair?") e apaga o token no navegador. O JWT segue válido até expirar.
+- **Excluir minha conta** (LGPD, desde 04/12/2026): no fim de "Meus dados", fechado por padrão. Pede a senha e a
+  palavra EXCLUIR; `POST /conta/excluir {"senha", "confirmacao"}`. Regras em `services/exclusao_conta.py`, que apaga
+  tudo **explicitamente, dos filhos para o pai** (sem depender de CASCADE, porque em produção há FKs RESTRICT).
+  - **Cliente:** apaga a conta e todos os dados (refeições com foto e análise da IA, avaliações, anamneses, planos,
+    meta de água, códigos, foto de perfil, consentimentos e o `cpf_registro`, que libera o CPF). O nutricionista continua.
+  - **Profissional:** só se não tiver clientes vinculados **nem** registros no histórico de clientes (plano,
+    avaliação, anamnese, histórico de plano, ou alimento próprio usado em refeição/plano); senão 409 com o motivo.
+    Por quê: esses registros são o acompanhamento de saúde dos clientes e não podem sumir com a conta dele.
+    Apaga os alimentos próprios (não usados) e tira o autor das medidas caseiras que ele criou na TACO.
+  - Se uma tabela nova passar a apontar para `cliente`/`nutricionista`, inclua-a em `exclusao_conta.py`.
+  - Testado também no MySQL local com o `verdiva.sql` real (banco temporário, apagado depois).
 
 ## Convenções
 
@@ -377,7 +392,6 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Logout sem revogação do JWT (rascunho em `sql/001`).
   - Troca de e-mail sem código de confirmação.
   - E-mail repetido entre cliente e profissional faz o login sem tipo falhar.
-  - Exclusão de conta só por pedido, sem botão.
 - **Dados antigos:** CPFs repetidos de antes da regra continuam (a migração 003 lista); metas de água
   antigas podem ter a hora deslocada.
 - **Pequenos:**
@@ -448,5 +462,8 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   envio do e-mail; tempo-limite de 15 s no SMTP.
 - 2026-12-04 · `35ce916` · Cliente só se vincula ao nutricionista pelo CRN (cadastro e painel); a API recusa o ID
   e a busca por CRN não devolve mais o ID. Sem migração.
-- 2026-12-04 · (este commit) · Plano é de quem o fez: trocar ou remover o nutricionista encerra os planos do
+- 2026-12-04 · `ddddc3c` · Plano é de quem o fez: trocar ou remover o nutricionista encerra os planos do
   anterior; o novo não vê nem edita os planos do outro. Sem migração.
+- 2026-12-04 · (este commit) · "Excluir minha conta" em "Meus dados" (senha + EXCLUIR): cliente apaga tudo;
+  profissional só sem clientes nem histórico em clientes. Remove do schema as 4 tabelas sem uso
+  (migração 011, 30 tabelas).

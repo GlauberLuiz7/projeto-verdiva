@@ -122,6 +122,11 @@ export function removerMinhaFoto() {
   return request('/conta/foto', { method: 'DELETE', authenticated: true });
 }
 
+/** Exclui a conta logada e os dados dela (pede a senha e a palavra EXCLUIR). */
+export function excluirMinhaConta(senha, confirmacao) {
+  return request('/conta/excluir', { method: 'POST', body: { senha, confirmacao }, authenticated: true });
+}
+
 /* ---------- recuperação de senha ---------- */
 
 export function pedirCodigoRecuperacao({ email, tipoUsuario }) {

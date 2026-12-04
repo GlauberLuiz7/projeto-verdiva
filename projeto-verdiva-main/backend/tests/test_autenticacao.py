@@ -1899,3 +1899,25 @@ def test_apagar_refeicao_apaga_a_foto(taco, monkeypatch):
     assert r.status_code == 200, r.json
     assert FotoRefeicao.query.count() == 0 and AnaliseFotoRefeicao.query.count() == 0 and Refeicao.query.count() == 0
     db.session.execute(text("PRAGMA foreign_keys=OFF"))
+
+
+# ---------------------------------------------------------------- telefone: só números, DDD + número
+def test_telefone_so_numeros_com_ddd_e_guardado_sem_mascara(client):
+    # Com a máscara do site (+55, parênteses, hífen): fica só DDD + número.
+    id_cliente = cadastrar(client, "cliente", cliente_json(telefone="+55 (11) 91234-5678"))
+    assert db.session.get(Cliente, id_cliente).telefone == "11912345678"
+    id_fixo = cadastrar(client, "nutricionista", nutricionista_json(telefone="(21) 3123-4567"))
+    assert db.session.get(Nutricionista, id_fixo).telefone == "2131234567"
+
+    for invalido in ("1199999999a", "abc", "119123456", "01912345678", "11812345678", "+1 212 555 1234", "", None):
+        r = client.post("/auth/cadastro/cliente", json=cliente_json(cpf=CPF_CARLA, email="c@example.com", telefone=invalido))
+        assert r.status_code == 400 and "elefone" in r.json["erro"], invalido
+
+    # "Meus dados" e o cadastro pelo profissional seguem a mesma regra.
+    headers = entrar(client, "ana@example.com", "uma-senha-segura", "cliente")
+    assert client.patch("/conta", headers=headers, json={"telefone": "(11) 9876x-5432"}).status_code == 400
+    assert client.patch("/conta", headers=headers, json={"telefone": "+55 (55) 99123-4567"}).status_code == 200
+    assert db.session.get(Cliente, id_cliente).telefone == "55991234567"  # DDD 55 (RS) não é confundido com +55
+    headers_nutri = entrar(client, "bruno@example.com", "outra-senha-segura", "nutricionista")
+    r = client.post("/profissional/clientes", headers=headers_nutri, json=novo_cliente_json(telefone="telefone"))
+    assert r.status_code == 400

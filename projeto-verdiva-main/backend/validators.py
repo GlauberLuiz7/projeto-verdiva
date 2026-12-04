@@ -45,6 +45,31 @@ PERFIS_PROFISSIONAIS = ("estudante", "nutricionista")
 _CRN_RE = re.compile(r"^CRN[\s-]*(\d{1,2})[\s/.\-]*(\d{2,7})(?:[\s/.\-]*([A-Z]{1,2}))?$")
 
 
+MSG_TELEFONE = "Telefone inválido. Informe DDD + número, só com números: (11) 91234-5678 ou (11) 3123-4567."
+
+
+def normalizar_telefone(texto):
+    """Telefone brasileiro guardado só com dígitos: DDD + número (10 ou 11 dígitos).
+
+    Aceita a máscara do site ("+55 (11) 91234-5678"): tira espaços, parênteses, hífen e o +55.
+    Qualquer letra ou outro símbolo é recusado. Celular (11 dígitos) começa com 9 depois do DDD;
+    fixo (10 dígitos) começa com 2 a 5. DDD de 11 a 99, sem zero.
+    """
+    if not isinstance(texto, str) or not texto.strip():
+        raise ValueError("Campo obrigatório ou inválido: telefone.")
+    valor = texto.strip()
+    if valor.startswith("+55"):
+        valor = valor[3:]
+    if re.search(r"[^\d\s().-]", valor):
+        raise ValueError(MSG_TELEFONE)
+    digitos = re.sub(r"\D", "", valor)
+    if len(digitos) in (12, 13) and digitos.startswith("55"):
+        digitos = digitos[2:]  # 55 colado no começo, sem o "+"
+    if not re.fullmatch(r"[1-9][1-9](?:9\d{8}|[2-5]\d{7})", digitos):
+        raise ValueError(MSG_TELEFONE)
+    return digitos
+
+
 def normalizar_crn(texto):
     """Devolve o CRN no formato padrão (ex.: CRN-3/12345) ou levanta ValueError."""
     correspondencia = _CRN_RE.fullmatch(str(texto).strip().upper())

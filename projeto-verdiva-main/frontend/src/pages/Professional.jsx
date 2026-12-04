@@ -15,7 +15,7 @@ import {
   solicitarVinculoCliente,
 } from '../api.js';
 import * as calc from '../calculos.js';
-import { Avatar, BotaoMenu, BotaoSair, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, iniciais, Loading, Brand } from '../components.jsx';
+import { Avatar, BotaoMenu, BotaoSair, CAMPO_TELEFONE, digitosTelefone, EmptyState, ErrorMessage, formatarCpf, formatarData, formatarDataHora, formatarTelefone, iniciais, Loading, Brand, mostrarTelefone } from '../components.jsx';
 import { Link, useAuth, useNavigation } from '../context.jsx';
 import { useAtraso, useCarregar } from '../hooks.js';
 import { GraficoEvolucao } from '../GraficoEvolucao.jsx';
@@ -121,7 +121,7 @@ function ClientTable({ clientes }) {
             </td>
             <td>{cliente.idade} anos</td>
             <td>{cliente.ultima_avaliacao ? formatarData(cliente.ultima_avaliacao) : <span style={{ color: 'var(--text-muted)' }}>Sem avaliação</span>}</td>
-            <td>{cliente.telefone}</td>
+            <td>{mostrarTelefone(cliente.telefone)}</td>
             <td>{cliente.email}</td>
           </tr>
         ))}
@@ -302,7 +302,7 @@ export function ProfessionalNewClient({ current }) {
         nome: form.get('nome'),
         cpf: form.get('cpf').replace(/\D/g, ''),
         data_nascimento: form.get('data_nascimento'),
-        telefone: form.get('telefone'),
+        telefone: digitosTelefone(form.get('telefone')),
         email: form.get('email'),
         sexo: form.get('sexo'),
         atividade: form.get('atividade'),
@@ -330,7 +330,7 @@ export function ProfessionalNewClient({ current }) {
             <div className="field full"><label htmlFor="novo-nome">Nome completo</label><input id="novo-nome" name="nome" maxLength="100" required /></div>
             <div className="field"><label htmlFor="novo-cpf">CPF (11 dígitos, só números)</label><input id="novo-cpf" name="cpf" inputMode="numeric" pattern="[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}" maxLength="14" required onInput={(e) => { e.target.value = formatarCpf(e.target.value); }} /></div>
             <div className="field"><label htmlFor="novo-nascimento">Data de nascimento</label><input id="novo-nascimento" name="data_nascimento" type="date" lang="pt-BR" max={dataHaAnos(12)} required /><small className="field-hint">O cliente precisa ter 12 anos ou mais.</small></div>
-            <div className="field"><label htmlFor="novo-telefone">Telefone</label><input id="novo-telefone" name="telefone" type="tel" maxLength="14" required /></div>
+            <div className="field"><label htmlFor="novo-telefone">Telefone</label><input id="novo-telefone" name="telefone" {...CAMPO_TELEFONE} required onInput={(e) => { e.target.value = formatarTelefone(e.target.value); }} /></div>
             <div className="field"><label htmlFor="novo-email">E-mail</label><input id="novo-email" name="email" type="email" maxLength="255" required /></div>
             <div className="field">
               <label htmlFor="novo-sexo">Sexo</label>
@@ -896,7 +896,7 @@ export function ProfessionalClientProfile({ id, current }) {
         <div>
           <h1>{cliente.nome}</h1>
           <p className="profile-meta">
-            Código {cliente.codigo} · {cliente.idade} anos · {cliente.sexo} · Atividade física: {cliente.atividade} · {cliente.telefone}
+            Código {cliente.codigo} · {cliente.idade} anos · {cliente.sexo} · Atividade física: {cliente.atividade} · {mostrarTelefone(cliente.telefone)}
             {' · '}{cliente.ultima_avaliacao ? `Última avaliação: ${formatarData(cliente.ultima_avaliacao)}` : 'Sem avaliação'}
           </p>
         </div>

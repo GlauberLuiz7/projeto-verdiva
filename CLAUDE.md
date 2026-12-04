@@ -173,6 +173,12 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
     sim. Testado com concorrência real no MySQL.
   - Vale no cadastro, no "Cadastrar cliente" do profissional e na troca de CPF em "Meus dados".
   - Mensagem: "Este CPF já está cadastrado na Verdiva (como cliente ou profissional)."
+- **Telefone:** só brasileiro, guardado **só com dígitos** (DDD + número: 10 dígitos fixo, 11 celular), como o
+  CPF. A tela mostra e digita com máscara `+55 (11) 91234-5678` (`formatarTelefone`/`CAMPO_TELEFONE` em
+  `components.jsx`; letras são descartadas). A API (`normalizar_telefone` em `validators.py`) aceita a máscara,
+  tira o `+55` e recusa letras, DDD com 0, celular sem 9 e tamanho errado. Vale no cadastro, em "Meus dados" e no
+  "Cadastrar cliente". Telefones antigos fora do padrão aparecem como estão até a pessoa editar. Sem migração
+  (a coluna `varchar(14)` comporta).
 - **O cliente escolhe o nutricionista só pelo CRN, sem lista pública.**
   - No cadastro, o CRN é opcional ("informe depois, no painel"). No painel: Vincular, Trocar e Remover
     vínculo.
@@ -394,3 +400,5 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-12-04 · (este commit) · Foto da refeição por IA fica para o nutricionista avaliar, com autorização do
   cliente em cada refeição (caixa já marcada): tabela `foto_refeicao` (migração 008, 32 tabelas), "Ver foto da
   refeição" no diário do cliente e do profissional; Política de Privacidade `2026-12-v3`. Migração 008 aplicada no TiDB.
+- 2026-12-04 · (este commit) · Telefone com máscara `+55 (DDD) 91234-5678`, só números, guardado só com dígitos e
+  validado na API (cadastro, "Meus dados" e cadastro de cliente pelo profissional).

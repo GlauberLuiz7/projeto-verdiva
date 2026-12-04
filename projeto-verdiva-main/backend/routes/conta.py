@@ -20,7 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from extensions import db
 from models import Cliente, FotoPerfil, Nutricionista
 from routes.autenticacao import EMAIL_RE, MSG_CPF_EM_USO, _senha_confere, _texto, cpf_em_uso, registrar_cpf
-from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_em_anos, normalizar_crn
+from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_em_anos, normalizar_crn, normalizar_telefone
 from routes.comum import erro, foto_data_url, json_body, tratar_banco
 from security import papel_requerido
 
@@ -88,7 +88,7 @@ def editar_conta():
         if "nome" in data:
             novos["nome"] = _texto(data, "nome", 100)
         if "telefone" in data:
-            novos["telefone"] = _texto(data, "telefone", 14)
+            novos["telefone"] = normalizar_telefone(data.get("telefone"))
         if "data_nascimento" in data:
             novos["data_nascimento"] = _data_nascimento(data)
             if g.tipo_usuario == "nutricionista" and idade_em_anos(novos["data_nascimento"]) < IDADE_MINIMA_CADASTRO:

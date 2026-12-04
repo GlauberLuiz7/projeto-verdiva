@@ -170,6 +170,44 @@ export function formatarData(iso) {
 }
 
 // Mantém só os dígitos do CPF e formata como 000.000.000-00 enquanto digita.
+/** Só os dígitos do telefone (DDD + número, até 11), sem o +55 da máscara. */
+export function digitosTelefone(valor) {
+  let texto = String(valor ?? '').trim();
+  if (texto.startsWith('+55')) texto = texto.slice(3);
+  let digitos = texto.replace(/\D/g, '');
+  if (digitos.length > 11 && digitos.startsWith('55')) digitos = digitos.slice(2); // 55 colado, sem o "+"
+  return digitos.slice(0, 11);
+}
+
+/** Máscara do telefone enquanto digita: +55 (11) 91234-5678 (celular) ou +55 (11) 3123-4567 (fixo). */
+export function formatarTelefone(valor) {
+  const d = digitosTelefone(valor);
+  if (!d) return '';
+  let texto = `+55 (${d.slice(0, 2)}`;
+  if (d.length > 2) {
+    const corte = d.length === 11 ? 7 : 6; // celular: 5 dígitos antes do hífen; fixo: 4
+    texto += `) ${d.slice(2, corte)}`;
+    if (d.length > corte) texto += `-${d.slice(corte)}`;
+  }
+  return texto;
+}
+
+/** Telefone salvo (só dígitos) para exibir; texto antigo fora do padrão aparece como está. */
+export function mostrarTelefone(valor) {
+  const d = String(valor ?? '').replace(/\D/g, '');
+  return /^\d{10,11}$/.test(d) && d === String(valor) ? formatarTelefone(d) : (valor ?? '');
+}
+
+/** Atributos do campo de telefone com máscara (só aceita números). */
+export const CAMPO_TELEFONE = {
+  type: 'tel',
+  inputMode: 'numeric',
+  maxLength: 19,
+  placeholder: '+55 (11) 91234-5678',
+  pattern: '\\+55 \\([1-9]{2}\\) [0-9]{4,5}-[0-9]{4}',
+  title: 'DDD + número, só com números. Ex.: +55 (11) 91234-5678',
+};
+
 export function formatarCpf(valor) {
   const digitos = valor.replace(/\D/g, '').slice(0, 11);
   let cpf = digitos.slice(0, 3);

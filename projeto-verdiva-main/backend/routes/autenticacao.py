@@ -14,7 +14,14 @@ from models import Cliente, CodigoVerificacaoCadastro, Consentimento, CpfRegistr
 from routes.comum import buscar_nutricionista
 from services.codigos import codigo_confere, hash_codigo
 from services.email_service import email_configurado, send_email
-from validators import IDADE_MINIMA_CADASTRO, cpf_valido, hoje_brasilia, idade_em_anos, validar_perfil_profissional
+from validators import (
+    IDADE_MINIMA_CADASTRO,
+    cpf_valido,
+    hoje_brasilia,
+    idade_em_anos,
+    normalizar_telefone,
+    validar_perfil_profissional,
+)
 
 auth_bp = Blueprint("auth", __name__, url_prefix="/auth")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -49,7 +56,7 @@ def _dados_comuns(data, exigir_senha=True):
     email = _texto(data, "email", 255).lower()
     if not EMAIL_RE.fullmatch(email):
         raise ValueError("E-mail inválido.")
-    telefone = _texto(data, "telefone", 14)
+    telefone = normalizar_telefone(data.get("telefone"))
     nascimento = _texto(data, "data_nascimento", 10)
     try:
         nascimento = date.fromisoformat(nascimento)

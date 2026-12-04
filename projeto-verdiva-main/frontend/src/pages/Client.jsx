@@ -59,12 +59,12 @@ function NutricionistaPanel() {
   const atual = user?.nutricionista;
   const mostrarFormulario = !atual || editando;
 
-  async function vincular(idNutricionista) {
-    if (idNutricionista === null && !window.confirm('Remover o vínculo com seu nutricionista? Ele deixa de ver seu acompanhamento.')) return;
+  async function vincular(crn) {
+    if (crn === null && !window.confirm('Remover o vínculo com seu nutricionista? Ele deixa de ver seu acompanhamento.')) return;
     setErro('');
     setSalvando(true);
     try {
-      await vincularNutricionista(idNutricionista);
+      await vincularNutricionista(crn);
       await refreshUser();
       setEditando(false);
       setEncontrado(null);
@@ -96,7 +96,7 @@ function NutricionistaPanel() {
           {(encontrado || atual) && (
             <div className="form-actions" style={{ marginTop: 0 }}>
               {encontrado && (
-                <button className="btn btn-primary btn-inline" type="button" disabled={salvando} onClick={() => vincular(encontrado.id)}>
+                <button className="btn btn-primary btn-inline" type="button" disabled={salvando} onClick={() => vincular(encontrado.crn)}>
                   {salvando ? 'Salvando…' : `Vincular a ${encontrado.nome}`}
                 </button>
               )}

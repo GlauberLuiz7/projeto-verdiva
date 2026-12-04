@@ -110,7 +110,7 @@ export function Registration() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [nutriId, setNutriId] = useState(''); // encontrado pelo CRN (opcional; pode vincular depois no painel)
+  const [crnNutri, setCrnNutri] = useState(''); // CRN do nutricionista encontrado (opcional; pode vincular depois no painel)
   // Confirmação do e-mail: os dados são enviados primeiro para validar e mandar o PIN; a conta só é
   // criada quando a pessoa digita o código. O formulário fica montado (escondido) para não perder o que
   // ela digitou se voltar para corrigir.
@@ -171,7 +171,7 @@ export function Registration() {
         setPendente(null);
         setEtapa('dados');
         setPerfil('');
-        setNutriId('');
+        setCrnNutri('');
         document.getElementById('form-cadastro')?.reset();
         setSuccess(true);
       }
@@ -221,7 +221,7 @@ export function Registration() {
     if (role === 'cliente') {
       payload.sexo = form.get('sexo');
       payload.atividade = form.get('atividade');
-      payload.id_nutricionista = nutriId ? Number(nutriId) : null;
+      payload.crn_nutricionista = crnNutri || null;
     } else {
       payload.tipo_profissional = perfil;
       if (perfil === 'nutricionista') payload.crn = form.get('crn');
@@ -314,7 +314,7 @@ export function Registration() {
                 id="register-crn-nutri"
                 rotulo="CRN do seu nutricionista (opcional)"
                 dica="Ainda não tem o CRN? Sem problema: crie a conta e informe depois, no seu painel."
-                onEncontrar={(n) => setNutriId(n ? String(n.id) : '')}
+                onEncontrar={(n) => setCrnNutri(n ? n.crn : '')}
               />
             </>
           )}

@@ -11,7 +11,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from extensions import db
 from models import Cliente, CodigoVerificacaoCadastro, Consentimento, CpfRegistro, Nutricionista
-from routes.comum import buscar_nutricionista
+from routes.comum import MSG_NUTRI_NAO_ENCONTRADO, nutricionista_por_crn
 from services.codigos import codigo_confere, hash_codigo
 from services.email_service import email_configurado, send_email
 from validators import (
@@ -175,11 +175,15 @@ def _preparar_cadastro(tipo, data):
     if tipo == "cliente":
         sexo = _texto(data, "sexo", 10)
         atividade = _texto(data, "atividade", 3)
-        nutricionista_id = data.get("id_nutricionista")
-        if nutricionista_id is not None and (isinstance(nutricionista_id, bool) or not isinstance(nutricionista_id, int)):
-            raise ValueError("id_nutricionista deve ser um inteiro ou nulo.")
-        if nutricionista_id is not None and not buscar_nutricionista(nutricionista_id):
-            raise _Conflito("Nutricionista informado não encontrado.", 404)
+        # Nutricionista opcional, só pelo CRN (nunca pelo ID: ver nutricionista_por_crn).
+        if data.get("id_nutricionista") is not None:
+            raise ValueError("Informe o CRN do nutricionista (crn_nutricionista), não o ID.")
+        nutricionista_id = None
+        if data.get("crn_nutricionista") not in (None, ""):
+            profissional = nutricionista_por_crn(data["crn_nutricionista"])
+            if profissional is None:
+                raise _Conflito(MSG_NUTRI_NAO_ENCONTRADO, 404)
+            nutricionista_id = profissional.id_nutricionista
         campos.update(sexo=sexo, atividade=atividade, id_nutricionista=nutricionista_id)
     else:
         tipo_profissional, crn = validar_perfil_profissional(data)

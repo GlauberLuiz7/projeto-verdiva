@@ -27,4 +27,5 @@ def listar_nutricionistas():
     except ValueError as exc:
         return erro(str(exc), 400)
     profissionais = Nutricionista.query.filter_by(tipo_profissional="nutricionista", crn=crn).all()
-    return jsonify(nutricionistas=[{"id": p.id_nutricionista, "nome": p.nome, "crn": p.crn} for p in profissionais]), 200
+    # Sem o ID: o vínculo é feito pelo CRN (PATCH /cliente/nutricionista {"crn": ...}).
+    return jsonify(nutricionistas=[{"nome": p.nome, "crn": p.crn} for p in profissionais]), 200

@@ -4,7 +4,16 @@ from flask import Blueprint, g, jsonify
 
 from extensions import db
 from models import CAMPOS_ANAMNESE, AnamneseNutricional, Cliente, MetaHidratacao
-from routes.comum import avaliacoes_do_cliente, buscar_nutricionista, erro, iso_utc, json_body, meta_agua_dict, tratar_banco
+from routes.comum import (
+    MSG_NUTRI_NAO_ENCONTRADO,
+    avaliacoes_do_cliente,
+    erro,
+    iso_utc,
+    json_body,
+    meta_agua_dict,
+    nutricionista_por_crn,
+    tratar_banco,
+)
 from security import papel_requerido
 
 cliente_bp = Blueprint("cliente", __name__, url_prefix="/cliente")
@@ -28,36 +37,28 @@ def minhas_avaliacoes():
 @papel_requerido("cliente")
 @tratar_banco
 def vincular_nutricionista():
-    """Define (ou remove, com null) o nutricionista que acompanha o cliente logado."""
+    """Define pelo CRN (ou remove, com {"crn": null}) o nutricionista que acompanha o cliente logado.
+
+    Só o CRN é aceito, nunca o ID (ver nutricionista_por_crn).
+    """
     try:
         data = json_body()
-        if "id_nutricionista" not in data:
-            raise ValueError("Informe id_nutricionista (inteiro ou null).")
-        novo_id = data["id_nutricionista"]
-        if novo_id is not None and (isinstance(novo_id, bool) or not isinstance(novo_id, int)):
-            raise ValueError("id_nutricionista deve ser um inteiro ou nulo.")
+        if "crn" not in data:
+            raise ValueError("Informe o CRN do nutricionista (ou null para remover o vínculo).")
+        profissional = None if data["crn"] is None else nutricionista_por_crn(data["crn"])
     except ValueError as exc:
         return erro(str(exc), 400)
-
-    profissional = None
-    if novo_id is not None:
-        profissional = buscar_nutricionista(novo_id)
-        if not profissional:
-            return erro("Nutricionista informado não encontrado.", 404)
+    if data["crn"] is not None and profissional is None:
+        return erro(MSG_NUTRI_NAO_ENCONTRADO, 404)
 
     cliente = db.session.get(Cliente, g.usuario_id)
     if not cliente:
         return erro("Usuário não encontrado.", 404)
-    cliente.id_nutricionista = novo_id
+    cliente.id_nutricionista = profissional.id_nutricionista if profissional else None
     db.session.commit()
 
     return jsonify(
-        id_nutricionista=novo_id,
-        nutricionista=(
-            {"id": profissional.id_nutricionista, "nome": profissional.nome, "crn": profissional.crn}
-            if profissional
-            else None
-        ),
+        nutricionista={"nome": profissional.nome, "crn": profissional.crn} if profissional else None,
     ), 200
 
 

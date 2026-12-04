@@ -200,7 +200,11 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
 - **O cliente escolhe o nutricionista só pelo CRN, sem lista pública.**
   - No cadastro, o CRN é opcional ("informe depois, no painel"). No painel: Vincular, Trocar e Remover
     vínculo.
-  - `GET /nutricionistas` exige `?crn=` e responde 400 sem ele.
+  - `GET /nutricionistas` exige `?crn=` e responde 400 sem ele, e devolve só nome e CRN (sem o ID).
+  - **O vínculo também é só pelo CRN, nunca pelo ID** (desde 04/12/2026): cadastro com `crn_nutricionista`,
+    painel com `PATCH /cliente/nutricionista {"crn": "..."}` (`null` remove). Mandar `id_nutricionista` dá 400.
+    Por quê: com os IDs em sequência, aceitar o ID deixava percorrer todos os nutricionistas e, vinculado, ver os
+    alimentos próprios de qualquer um (achado da revisão de segurança). Helper: `nutricionista_por_crn` em `comum.py`.
   - Por quê: privacidade dos profissionais. O cliente informa o CRN de quem já conhece.
 - **Profissional cadastra cliente:** com avaliação inicial e anamnese opcional. O cliente não recebe senha:
   cria a dele em "Esqueci minha senha".
@@ -435,3 +439,5 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-12-04 · (este commit) · Revisão de QA/segurança: IDs passam a vir de um contador que só cresce
   (`sequencia_id`, migração 010, 34 tabelas), sem reaproveitar o ID de registro apagado e sem trava durante o
   envio do e-mail; tempo-limite de 15 s no SMTP.
+- 2026-12-04 · (este commit) · Cliente só se vincula ao nutricionista pelo CRN (cadastro e painel); a API recusa o ID
+  e a busca por CRN não devolve mais o ID. Sem migração.

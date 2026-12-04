@@ -153,10 +153,11 @@ export async function buscarNutricionistaPorCrn(crn) {
   return nutricionistas[0] ?? null;
 }
 
-export function vincularNutricionista(idNutricionista) {
+/** Vincula pelo CRN (nunca pelo ID); null remove o vínculo. */
+export function vincularNutricionista(crn) {
   return request('/cliente/nutricionista', {
     method: 'PATCH',
-    body: { id_nutricionista: idNutricionista },
+    body: { crn },
     authenticated: true,
   });
 }

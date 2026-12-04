@@ -12,6 +12,7 @@ from flask import current_app, jsonify, request
 from sqlalchemy.exc import SQLAlchemyError
 
 from extensions import db
+from validators import normalizar_crn
 from models import (
     LIMITES_MEDIDA,
     META_AGUA_MAXIMA,
@@ -48,12 +49,20 @@ def tratar_banco(funcao):
     return interno
 
 
-def buscar_nutricionista(id_nutricionista):
-    """Nutricionista (com CRN) que pode ser escolhido por clientes; estudante devolve None."""
-    profissional = db.session.get(Nutricionista, id_nutricionista)
-    if profissional is None or profissional.tipo_profissional != "nutricionista":
-        return None
-    return profissional
+MSG_NUTRI_NAO_ENCONTRADO = "Nenhum nutricionista com esse CRN está cadastrado na Verdiva."
+
+
+def nutricionista_por_crn(texto):
+    """Nutricionista (com CRN) que o cliente pode escolher, achado SÓ pelo CRN; None se não houver.
+
+    O cliente nunca escolhe pelo ID: com os IDs em sequência daria para percorrer todos os profissionais
+    (a regra é "sem lista pública") e, vinculado, ver os alimentos próprios de qualquer um.
+    Estudante não tem CRN e nunca é achado. CRN em formato inválido levanta ValueError (400).
+    """
+    if not isinstance(texto, str) or not texto.strip():
+        raise ValueError("Informe o CRN do nutricionista.")
+    crn = normalizar_crn(texto)
+    return Nutricionista.query.filter_by(tipo_profissional="nutricionista", crn=crn).first()
 
 
 

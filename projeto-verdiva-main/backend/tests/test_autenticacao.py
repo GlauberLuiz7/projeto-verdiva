@@ -49,12 +49,15 @@ def cliente_json(**alteracoes):
         "data_nascimento": "2000-01-31",
         "telefone": "11999999999",
         "email": "ana@example.com",
-        "id_nutricionista": None,
         "sexo": "Feminino",
         "atividade": "Sim",
         "senha": "uma-senha-segura",
         "aceite_termos": True,
     }
+    # Atalho dos testes: id_nutricionista=<id> vira o CRN desse profissional (a API só aceita o CRN).
+    id_nutri = alteracoes.pop("id_nutricionista", None)
+    if id_nutri is not None:
+        dados["crn_nutricionista"] = db.session.get(Nutricionista, id_nutri).crn
     dados.update(alteracoes)
     return dados
 
@@ -238,17 +241,15 @@ def test_estudante_nao_aparece_nem_recebe_cliente(client):
     id_estudante = cadastrar(client, "nutricionista", estudante)
 
     # Só dá para achar o profissional pelo CRN; estudante não tem CRN e não aparece.
-    nomes = [n["id"] for n in client.get("/nutricionistas", query_string={"crn": "CRN-3/12345"}).json["nutricionistas"]]
-    assert nomes == [id_nutri]
+    achados = client.get("/nutricionistas", query_string={"crn": "CRN-3/12345"}).json["nutricionistas"]
+    assert [n["crn"] for n in achados] == [db.session.get(Nutricionista, id_nutri).crn]
 
-    # No cadastro do cliente e no vínculo posterior, estudante é tratado como inexistente.
-    recusado = client.post(
-        "/auth/cadastro/cliente", json=cliente_json(id_nutricionista=id_estudante)
-    )
-    assert recusado.status_code == 404
+    # Estudante não tem CRN: no cadastro do cliente e no vínculo, o ID dele não serve para nada.
+    recusado = client.post("/auth/cadastro/cliente", json={**cliente_json(), "id_nutricionista": id_estudante})
+    assert recusado.status_code == 400 and "CRN" in recusado.json["erro"]
     _, headers = criar_cliente_logado(client)
     vinculo = client.patch("/cliente/nutricionista", json={"id_nutricionista": id_estudante}, headers=headers)
-    assert vinculo.status_code == 404
+    assert vinculo.status_code == 400
 
 
 # ---------------------------------------------------- vínculo cliente-nutricionista
@@ -259,7 +260,7 @@ def test_busca_por_crn_nao_vaza_dados_sensiveis(client):
     resposta = client.get("/nutricionistas", query_string={"crn": "CRN-3/12345"})
     assert resposta.status_code == 200
     item = resposta.json["nutricionistas"][0]
-    assert set(item) == {"id", "nome", "crn"}
+    assert set(item) == {"nome", "crn"}  # nem o ID (o vínculo é pelo CRN)
 
 
 def test_nao_existe_lista_publica_de_nutricionistas(client):
@@ -273,24 +274,43 @@ def test_cliente_vincula_e_desvincula_nutricionista(client):
     id_nutri = cadastrar(client, "nutricionista", nutricionista_json())
     _, headers = criar_cliente_logado(client)
 
-    vinculo = client.patch("/cliente/nutricionista", json={"id_nutricionista": id_nutri}, headers=headers)
-    assert vinculo.status_code == 200
-    assert vinculo.json["nutricionista"]["nome"] == "Bruno Lima"
+    # Aceita as variações do CRN, como a busca.
+    vinculo = client.patch("/cliente/nutricionista", json={"crn": "crn3 12345"}, headers=headers)
+    assert vinculo.status_code == 200, vinculo.json
+    assert vinculo.json["nutricionista"] == {"nome": "Bruno Lima", "crn": db.session.get(Nutricionista, id_nutri).crn}
     assert client.get("/auth/me", headers=headers).json["id_nutricionista"] == id_nutri
 
-    inexistente = client.patch("/cliente/nutricionista", json={"id_nutricionista": 9999}, headers=headers)
+    inexistente = client.patch("/cliente/nutricionista", json={"crn": "CRN-3/99999"}, headers=headers)
     assert inexistente.status_code == 404
-    invalido = client.patch("/cliente/nutricionista", json={"id_nutricionista": "1"}, headers=headers)
-    assert invalido.status_code == 400
+    for invalido in ({"crn": "abc"}, {"crn": 12345}, {"crn": "  "}, {}):
+        assert client.patch("/cliente/nutricionista", json=invalido, headers=headers).status_code == 400
 
-    remover = client.patch("/cliente/nutricionista", json={"id_nutricionista": None}, headers=headers)
+    remover = client.patch("/cliente/nutricionista", json={"crn": None}, headers=headers)
     assert remover.status_code == 200 and remover.json["nutricionista"] is None
+
+
+def test_cliente_nao_escolhe_nutricionista_pelo_id(client):
+    """Com os IDs em sequência, aceitar o ID permitiria percorrer todos os profissionais (sem lista pública)
+    e, vinculado, ver os alimentos próprios de qualquer um."""
+    id_nutri = cadastrar(client, "nutricionista", nutricionista_json())
+    _, headers = criar_cliente_logado(client)
+    for corpo in ({"id_nutricionista": id_nutri}, {"id_nutricionista": id_nutri, "crn": None}):
+        resposta = client.patch("/cliente/nutricionista", json=corpo, headers=headers)
+        assert resposta.status_code in (200, 400)
+        assert client.get("/auth/me", headers=headers).json["id_nutricionista"] is None
+    cadastro = client.post("/auth/cadastro/cliente", json={
+        **cliente_json(cpf=CPF_CARLA, email="carla@example.com"), "id_nutricionista": id_nutri})
+    assert cadastro.status_code == 400
+    assert Cliente.query.filter_by(email="carla@example.com").first() is None
+    # Pelo CRN funciona, no cadastro.
+    id_davi = cadastrar(client, "cliente", cliente_json(cpf=CPF_DAVI, email="davi@example.com", crn_nutricionista="CRN-3/12345"))
+    assert db.session.get(Cliente, id_davi).id_nutricionista == id_nutri
 
 
 def test_nutricionista_nao_usa_rota_de_cliente_e_vice_versa(client):
     _, headers_nutri = criar_nutricionista_logado(client)
     _, headers_cliente = criar_cliente_logado(client)
-    patch = client.patch("/cliente/nutricionista", json={"id_nutricionista": None}, headers=headers_nutri)
+    patch = client.patch("/cliente/nutricionista", json={"crn": None}, headers=headers_nutri)
     assert patch.status_code == 403
     assert client.get("/profissional/clientes", headers=headers_cliente).status_code == 403
 
@@ -399,7 +419,7 @@ def test_recuperacao_de_senha_fluxo_completo(client):
 
     # O token de redefinição não abre áreas logadas.
     assert client.get("/auth/me", headers=cabecalho).status_code == 401
-    assert client.patch("/cliente/nutricionista", json={"id_nutricionista": None}, headers=cabecalho).status_code == 401
+    assert client.patch("/cliente/nutricionista", json={"crn": None}, headers=cabecalho).status_code == 401
 
     curta = client.post("/auth/senha/redefinir", json={"nova_senha": "curta"}, headers=cabecalho)
     assert curta.status_code == 400
@@ -485,7 +505,7 @@ def test_recuperacao_so_com_email_descobre_o_tipo_da_conta(client):
 def novo_cliente_json(**alteracoes):
     dados = cliente_json(cpf=CPF_CARLA, email="carla@example.com", nome="Carla Souza")
     for campo in ("senha", "id_nutricionista"):
-        dados.pop(campo)
+        dados.pop(campo, None)
     dados["avaliacao"] = {"peso": "72,5", "altura": 165, "circunferencia_cintura": 80, "percentual_gordura": 28.4}
     dados["anamnese"] = {"historico_saude": "Hipertensão controlada", "consumo_agua": "1,5 L por dia"}
     dados.update(alteracoes)
@@ -575,7 +595,7 @@ def test_cliente_ve_a_propria_evolucao(client):
     id_cliente, headers_cliente = criar_cliente_logado(client)
     assert client.get("/cliente/avaliacoes", headers=headers_cliente).json["avaliacoes"] == []
 
-    client.patch("/cliente/nutricionista", json={"id_nutricionista": id_nutri}, headers=headers_cliente)
+    client.patch("/cliente/nutricionista", json={"crn": "CRN-3/12345"}, headers=headers_cliente)
     for peso in (80, 77.5):
         dados = {"peso": peso, "altura": 170, "circunferencia_cintura": 90, "observacoes": "Nota do profissional"}
         assert client.post(f"/profissional/clientes/{id_cliente}/avaliacoes", json=dados, headers=headers_nutri).status_code == 201
@@ -615,7 +635,7 @@ def test_busca_de_nutricionista_pelo_crn(client):
     id_nutri = cadastrar(client, "nutricionista", nutricionista_json())  # CRN-3/12345
     for digitado in ("CRN-3/12345", "crn3 12345", "CRN 3 12345"):
         achados = client.get("/nutricionistas", query_string={"crn": digitado}).json["nutricionistas"]
-        assert [n["id"] for n in achados] == [id_nutri]
+        assert [n["crn"] for n in achados] == [db.session.get(Nutricionista, id_nutri).crn]
     assert client.get("/nutricionistas", query_string={"crn": "CRN-4/99999"}).json["nutricionistas"] == []
     assert client.get("/nutricionistas", query_string={"crn": "abc"}).status_code == 400
 

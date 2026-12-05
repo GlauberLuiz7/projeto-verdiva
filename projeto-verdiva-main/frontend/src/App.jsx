@@ -220,7 +220,10 @@ export default function App() {
 
   return (
     <AuthContext.Provider value={{ user, onLogout: handleLogout, onAuthenticated: handleAuthenticated, refreshUser, foto, setFoto }}>
-      <NavigationContext.Provider value={navigate}>{page}</NavigationContext.Provider>
+      <NavigationContext.Provider value={navigate}>
+        {page}
+        <footer className="rodape-creditos">Desenvolvido por Glauber Luiz - Arthur Bezerra</footer>
+      </NavigationContext.Provider>
     </AuthContext.Provider>
   );
 }

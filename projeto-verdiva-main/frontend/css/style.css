@@ -1,4 +1,4 @@
-:root{
+:root{--altura-rodape:40px;
     --dark-1:#0E2A20;
     --dark-2:#16382A;
     --dark-3:#204A36;
@@ -31,11 +31,11 @@
   ::selection{background:var(--gold-light);}
 
   /* ---------- screens ---------- */
-  .screen{display:none;min-height:100vh;}
+  .screen{display:none;min-height:calc(100vh - var(--altura-rodape));}
   .screen.active{display:block;}
 
   /* ---------- login ---------- */
-  .screen-login.active{display:grid;grid-template-columns:1fr 1fr;min-height:100vh;}
+  .screen-login.active{display:grid;grid-template-columns:1fr 1fr;min-height:calc(100vh - var(--altura-rodape));}
   .login-hero{
     background:radial-gradient(circle at 20% 20%, var(--dark-3), var(--dark-1) 70%);
     color:var(--sage-light);
@@ -106,7 +106,7 @@
   .session-loading{display:flex;align-items:center;justify-content:center;color:var(--text-muted);font-size:15px;}
 
   /* ---------- app shell (profissional) ---------- */
-  .shell{display:flex;min-height:100vh;}
+  .shell{display:flex;min-height:calc(100vh - var(--altura-rodape));}
   .sidebar{width:236px;flex:none;background:var(--dark-2);color:#EDF1EC;display:flex;flex-direction:column;padding:26px 18px;position:sticky;top:0;height:100vh;}
   .sidebar .brand{padding:0 8px 26px 8px;border-bottom:1px solid rgba(255,255,255,.09);margin-bottom:18px;}
   .sidebar-nav{list-style:none;margin:0;padding:0;flex:1;}
@@ -187,7 +187,7 @@
   .add-food input{flex:1;}
 
   /* client-facing top nav */
-  .client-shell{min-height:100vh;}
+  .client-shell{min-height:calc(100vh - var(--altura-rodape));}
   .client-topbar{background:var(--dark-1);color:#fff;display:flex;align-items:center;padding:0 40px;height:64px;}
   .client-topbar .brand{padding:0;border:none;}
   .client-nav{display:flex;gap:6px;margin-left:52px;}
@@ -575,3 +575,6 @@
   .meta-acima .meta-situacao{color:var(--danger);}
   @media (max-width:900px){ .metas-campos{grid-template-columns:repeat(3,minmax(0,1fr));} }
   @media (max-width:640px){ .metas-campos{grid-template-columns:repeat(2,minmax(0,1fr));} }
+
+  /* Créditos no rodapé de todas as páginas (App.jsx). */
+  .rodape-creditos{min-height:var(--altura-rodape);display:flex;align-items:center;justify-content:center;padding:8px 16px;background:var(--dark-1);color:#CBD9CF;font-size:12px;text-align:center;}

@@ -228,6 +228,9 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   cria a dele em "Esqueci minha senha".
   - **Vínculo com cliente que já tem conta:** o cliente recebe um código por e-mail e o repassa ao
     profissional (autorização dele).
+- **Cadastro começa pela escolha do tipo de conta** (desde 05/12/2026): "Cadastre-se" abre `/cadastro`, que pergunta
+  "Você é cliente ou nutricionista?"; cada opção vai direto ao formulário (`/cadastro/cliente` ou `/cadastro/profissional`,
+  que também podem ser abertos direto por link). No formulário o seletor "Sou cliente / Sou profissional" continua.
 - **Cadastro confirmado por código (PIN) no e-mail** (cliente e profissional que se cadastram sozinhos):
   - "Criar conta" manda os dados para `POST /auth/cadastro/<tipo>/codigo`, que valida **tudo** (CPF, e-mail,
     CRN, idade, aceite) antes de enviar o e-mail; a pessoa digita o código e só então
@@ -513,3 +516,5 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
   a poder ser salvo, e o cliente a registrar a refeição do plano.
 - 2026-12-04 · (este commit) · Limite de login: rede (IP) 20 → 100 com mensagem própria; e-mail sem acento/maiúscula na
   chave; IP pelo último X-Forwarded-For; soma atômica das falhas. Sem migração.
+- 2026-12-05 · (este commit) · Cadastro pergunta primeiro "cliente ou nutricionista?" e abre direto o formulário do tipo
+  escolhido (`/cadastro/cliente`, `/cadastro/profissional`). Só frontend, sem migração.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { clearAccessToken, getAccessToken, getCurrentUser, obterMinhaFoto, setUnauthorizedHandler, signOut } from './api.js';
 import { EmptyState } from './components.jsx';
 import { AuthContext, Link, NavigationContext } from './context.jsx';
-import { Login, PasswordRecovery, Registration } from './pages/Auth.jsx';
+import { CADASTRO_POR_CAMINHO, Login, PasswordRecovery, Registration } from './pages/Auth.jsx';
 import { ClientDashboard, ClientMeals, ClientPlan, ClientProgress } from './pages/Client.jsx';
 import {
   ProfessionalClientProfile,
@@ -125,6 +125,7 @@ export default function App() {
   const isProfessionalPath = path.startsWith('/profissional');
   const isClientPath = path.startsWith('/cliente');
   const isProtectedPath = isProfessionalPath || isClientPath;
+  const cadastroMatch = path.match(/^\/cadastro\/(cliente|profissional)$/);
 
   useEffect(() => {
     if (authChecking) return;
@@ -132,7 +133,7 @@ export default function App() {
       navigate('/');
       return;
     }
-    if (user && (path === '/' || path === '/cadastro' || path === '/recuperar-senha')) {
+    if (user && (path === '/' || path === '/cadastro' || cadastroMatch || path === '/recuperar-senha')) {
       navigate(user.tipo_usuario === 'nutricionista' ? '/profissional' : '/cliente');
       return;
     }
@@ -152,6 +153,8 @@ export default function App() {
     (isClientPath && user?.tipo_usuario !== 'cliente')
   ) {
     page = <div className="screen active session-loading">Abrindo sua área…</div>;
+  } else if (cadastroMatch) {
+    page = <Registration tipo={CADASTRO_POR_CAMINHO[cadastroMatch[1]]} />;
   } else if (clienteMatch) {
     page = <ProfessionalClientProfile id={Number(clienteMatch[1])} current="/profissional/clientes" />;
   } else {

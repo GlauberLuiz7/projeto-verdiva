@@ -102,10 +102,50 @@ export function Login() {
   );
 }
 
-export function Registration() {
+/** Tipos de cadastro por endereço: /cadastro/cliente e /cadastro/profissional. */
+export const CADASTRO_POR_CAMINHO = { cliente: 'cliente', profissional: 'nutricionista' };
+
+/** /cadastro pergunta primeiro o tipo de conta; /cadastro/<tipo> abre direto o formulário daquele tipo. */
+export function Registration({ tipo }) {
+  if (!tipo) return <EscolhaCadastro />;
+  return <FormularioCadastro key={tipo} tipoInicial={tipo} />;
+}
+
+function EscolhaCadastro() {
+  const navigate = useNavigation();
+  return (
+    <div className="screen screen-login active">
+      <section className="login-hero">
+        <Brand />
+        <div>
+          <h1 className="login-hero-title">Comece seu acompanhamento com a Verdiva.</h1>
+          <p className="login-hero-sub">Crie sua conta para acessar a plataforma de nutrição.</p>
+        </div>
+        <p className="login-hero-foot">Seus dados são protegidos conforme a LGPD.</p>
+      </section>
+      <section className="login-form-wrap">
+        <div className="login-form escolha-cadastro">
+          <h2>Criar conta</h2>
+          <p className="login-sub">Você é cliente ou nutricionista?</p>
+          <button type="button" className="opcao-cadastro" onClick={() => navigate('/cadastro/cliente')}>
+            <strong>Sou cliente</strong>
+            <span>Quero acompanhar minha alimentação com um nutricionista.</span>
+          </button>
+          <button type="button" className="opcao-cadastro" onClick={() => navigate('/cadastro/profissional')}>
+            <strong>Sou nutricionista</strong>
+            <span>Nutricionista com CRN ou estudante de nutrição.</span>
+          </button>
+          <p className="login-alt"><button className="text-button" type="button" onClick={() => navigate('/')}>Voltar para o login</button></p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function FormularioCadastro({ tipoInicial }) {
   const navigate = useNavigation();
   const { onAuthenticated } = useAuth();
-  const [role, setRole] = useState('cliente');
+  const [role, setRole] = useState(tipoInicial);
   const [perfil, setPerfil] = useState(''); // '', 'estudante' ou 'nutricionista' (só no cadastro de profissional)
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);

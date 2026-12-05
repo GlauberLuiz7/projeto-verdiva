@@ -261,6 +261,10 @@
   a.btn{text-decoration:none;}
 
   /* pergunta estudante x nutricionista no cadastro */
+  .opcao-cadastro{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;padding:16px 18px;margin-bottom:12px;border:1px solid var(--border);border-radius:12px;background:#fff;cursor:pointer;transition:border-color .15s ease, box-shadow .15s ease;}
+  .opcao-cadastro strong{font-size:16px;color:var(--dark-2);}
+  .opcao-cadastro span{font-size:13px;color:var(--text-muted);}
+  .opcao-cadastro:hover,.opcao-cadastro:focus-visible{border-color:var(--mid-green);box-shadow:0 0 0 3px rgba(60,107,79,.12);outline:none;}
   .choice-group{border:none;padding:0;margin:0 0 18px;min-width:0;}
   .choice-group legend{font-size:13px;font-weight:600;color:var(--dark-2);margin-bottom:8px;padding:0;}
   .choice-group label{display:flex;gap:10px;align-items:center;padding:10px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:10px;background:#fff;font-size:14px;cursor:pointer;}

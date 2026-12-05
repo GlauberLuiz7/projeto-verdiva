@@ -397,8 +397,9 @@ projeto-verdiva/                  raiz do repositório (vercel.json, CLAUDE.md)
   - Todo o CSS em `css/style.css`, com tokens (`--dark-1`, `--gold`, `--sage`…), fontes Fraunces e
     IBM Plex Sans.
   - Manter a identidade visual: verde-escuro + dourado.
-  - **Rodapé de créditos em todas as páginas** (`App.jsx`, `.rodape-creditos`): "Desenvolvido por Glauber Luiz - Arthur Bezerra".
-    Altura em `--altura-rodape` (40px), descontada do `min-height` das telas para ele caber sem rolagem em página curta.
+  - **Créditos em todas as páginas** (`App.jsx`, `.rodape-creditos`): "Desenvolvido por Glauber Luiz - Arthur Bezerra",
+    minimalista por pedido do Glauber: sem barra nem fundo, letra pequena quase da cor da tela, no canto inferior direito,
+    por cima do fim da página (margem negativa), sem ocupar espaço nem bloquear cliques.
 - **Responsividade** (obrigatória em telas novas):
   - Quebras em 900px (menu vira ☰), 640px (uma coluna) e 520px.
   - Sem rolagem lateral; tabelas largas rolam dentro de `.table-scroll`.
@@ -521,3 +522,4 @@ Uma linha por entrega (data · commit · o quê). Acrescente aqui a cada mudanç
 - 2026-12-05 · (este commit) · Cadastro pergunta primeiro "cliente ou nutricionista?" e abre direto o formulário do tipo
   escolhido (`/cadastro/cliente`, `/cadastro/profissional`). Só frontend, sem migração.
 - 2026-12-05 · (este commit) · Rodapé "Desenvolvido por Glauber Luiz - Arthur Bezerra" em todas as páginas. Só frontend.
+- 2026-12-05 · (este commit) · Créditos minimalistas: sem a barra verde, texto pequeno e claro no canto inferior direito.
